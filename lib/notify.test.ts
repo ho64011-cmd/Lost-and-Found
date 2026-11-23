@@ -1,0 +1,50 @@
+import { describe, expect, it, vi } from "vitest";
+import { buildConfirmationEmail, buildNewCandidatesEmail, maskEmail, sendEmail } from "@/lib/notify";
+
+describe("maskEmail", () => {
+  it("로컬 파트 앞 2글자만 보여주고 나머지는 마스킹한다", () => {
+    expect(maskEmail("user@example.com")).toBe("us***@example.com");
+  });
+
+  it("형식이 이상해도 던지지 않는다", () => {
+    expect(maskEmail("invalid")).toBe("***");
+  });
+});
+
+describe("buildConfirmationEmail", () => {
+  it("확인 링크를 본문에 포함한다", () => {
+    const email = buildConfirmationEmail("https://example.com/confirm?token=abc");
+    expect(email.text).toContain("https://example.com/confirm?token=abc");
+    expect(email.html).toContain("https://example.com/confirm?token=abc");
+  });
+});
+
+describe("buildNewCandidatesEmail", () => {
+  it("후보 요약과 수신거부 링크를 포함하고 대화 내용은 포함하지 않는다", () => {
+    const email = buildNewCandidatesEmail(
+      [{ name: "지갑", foundDate: "2026-11-20", storagePlace: "신당지구대", score: 0.8, rationale: "색상 일치" }],
+      "https://example.com",
+      "https://example.com/unsubscribe?token=xyz",
+    );
+    expect(email.text).toContain("지갑");
+    expect(email.text).toContain("https://example.com/unsubscribe?token=xyz");
+    expect(email.text).not.toMatch(/카페|지하철|대화/);
+  });
+});
+
+describe("sendEmail (preview mode)", () => {
+  it("RESEND_API_KEY가 없으면 콘솔에 출력하고 preview 모드를 반환한다", async () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const result = await sendEmail({
+      to: "user@example.com",
+      subject: "제목",
+      html: "<p>본문</p>",
+      text: "본문",
+    });
+    expect(result).toEqual({ ok: true, mode: "preview" });
+    expect(logSpy).toHaveBeenCalled();
+    const loggedText = logSpy.mock.calls[0]?.[0] as string;
+    expect(loggedText).not.toContain("user@example.com");
+    logSpy.mockRestore();
+  });
+});
