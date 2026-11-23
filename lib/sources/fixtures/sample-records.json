@@ -1,0 +1,54 @@
+[
+  {
+    "sourceId": "mock-police-001",
+    "channel": "police_found_item",
+    "name": "무선 이어폰",
+    "category": "전자기기",
+    "color": "화이트",
+    "foundDate": "2026-11-20",
+    "foundPlace": "2호선 열차 내부",
+    "storagePlace": "서울지방경찰청 유실물센터",
+    "contact": "02-000-0000",
+    "description": "케이스 한쪽에 스티커 있음",
+    "raw": { "note": "fixture - 실제 필드명은 활용가이드 확인 전까지 가정" }
+  },
+  {
+    "sourceId": "mock-police-002",
+    "channel": "police_found_item",
+    "name": "장지갑",
+    "category": "지갑",
+    "color": "블랙",
+    "foundDate": "2026-11-19",
+    "foundPlace": "강남역 인근 거리",
+    "storagePlace": "강남경찰서",
+    "contact": "02-111-1111",
+    "description": "카드 여러 장 포함",
+    "raw": { "note": "fixture" }
+  },
+  {
+    "sourceId": "mock-portal-001",
+    "channel": "portal_lostfund",
+    "name": "3단 우산",
+    "category": "우산",
+    "color": "네이비",
+    "foundDate": "2026-11-21",
+    "foundPlace": "2호선 열차 내부",
+    "storagePlace": "서울교통공사 유실물보관센터",
+    "contact": "1577-0000",
+    "description": "손잡이에 가죽끈",
+    "raw": { "note": "fixture" }
+  },
+  {
+    "sourceId": "mock-portal-002",
+    "channel": "portal_lostfund",
+    "name": "백팩",
+    "category": "가방",
+    "color": "그레이",
+    "foundDate": "2026-11-15",
+    "foundPlace": "김포공항 3번 게이트",
+    "storagePlace": "김포공항 분실물센터",
+    "contact": "02-222-2222",
+    "description": "노트북 포함 추정",
+    "raw": { "note": "fixture" }
+  }
+]
