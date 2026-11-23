@@ -12,12 +12,14 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "eval": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs eval/run.ts",
+    "eval:collect": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs eval/collect-fixtures.ts",
     "demo:verify": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs demo/verify.ts",
     "notify:demo": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/notify-demo.ts",
     "pack": "tsx scripts/pack.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.32.1",
+    "@upstash/redis": "^1.41.0",
     "fast-xml-parser": "^5.12.1",
     "next": "16.4.6",
     "react": "^19.2.0",
