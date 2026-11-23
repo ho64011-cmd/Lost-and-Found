@@ -70,8 +70,10 @@ export async function executeSearch(
       })),
     );
     scoreMap = new Map(attrScores.scores.map((s) => [s.sourceId, s]));
-  } catch {
+  } catch (err) {
     // LLM 채점 실패 시에도 time/place 점수만으로 결과를 계속 제공한다 (빈 화면 금지).
+    // 사용자 발화 원문은 남기지 않고 기술적 오류만 기록한다 (F11).
+    console.error("[executeSearch] scoreCandidateAttributes 실패:", err);
   }
 
   const inputs: RankInput[] = scoringTargets.map((record) => {
