@@ -45,7 +45,26 @@ interface LosfundResponse {
   };
 }
 
-const parser = new XMLParser({ ignoreAttributes: true });
+// parseTagValue: false — 그렇지 않으면 resultCode "00"이 숫자 0으로 파싱되어
+// 문자열 비교("00")가 깨진다. atcId 등도 선행 0을 가진 문자열이라 전부 문자열로
+// 유지한다.
+const parser = new XMLParser({ ignoreAttributes: true, parseTagValue: false });
+
+/**
+ * 공공데이터포털은 서비스키를 "Encoding"(이미 URL-인코딩됨)과 "Decoding"(원문) 두
+ * 형태로 제공한다. 어느 쪽을 .env.local에 붙여넣었든 URLSearchParams가 한 번만
+ * 인코딩하도록, 이미 인코딩된 값이면 먼저 복원한다(이중 인코딩 방지). 앞뒤
+ * 공백도 제거한다(복붙 시 섞여 들어가는 경우가 있음).
+ */
+function normalizeServiceKey(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed.includes("%")) return trimmed;
+  try {
+    return decodeURIComponent(trimmed);
+  } catch {
+    return trimmed;
+  }
+}
 
 function toRecord(item: LosfundItem): LostItemRecord {
   return {
@@ -68,8 +87,8 @@ function toRecord(item: LosfundItem): LostItemRecord {
 export const policeSource: LostItemSource = {
   channel: CHANNEL,
   async search(query: SearchQuery): Promise<SourceResult> {
-    const serviceKey = process.env.DATA_GO_KR_SERVICE_KEY;
-    if (!serviceKey) {
+    const rawServiceKey = process.env.DATA_GO_KR_SERVICE_KEY;
+    if (!rawServiceKey) {
       return {
         channel: CHANNEL,
         status: "failed",
@@ -77,6 +96,7 @@ export const policeSource: LostItemSource = {
         error: "DATA_GO_KR_SERVICE_KEY 미설정",
       };
     }
+    const serviceKey = normalizeServiceKey(rawServiceKey);
 
     const params = new URLSearchParams({
       serviceKey,
