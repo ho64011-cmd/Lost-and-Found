@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CaseState, Place } from "@/lib/types";
 import { ChatPanel, type ChatMessage } from "@/components/ChatPanel";
 import { Timeline } from "@/components/Timeline";
@@ -40,6 +40,12 @@ interface GuideApiResponse {
   error?: string;
 }
 
+interface DemoScenario {
+  id: string;
+  title: string;
+  script: string[];
+}
+
 function emptyState(): CaseState {
   return { places: [], route: [], item: {}, asked: [], turn: 0, status: "collecting" };
 }
@@ -52,11 +58,14 @@ const GREETING: ChatMessage = {
 type Phase = "collecting" | "loading" | "results";
 
 export default function Home() {
-  const [caseState, setCaseState] = useState<CaseState>(emptyState());
+  const caseStateRef = useRef<CaseState>(emptyState());
+  const [caseState, setCaseStateView] = useState<CaseState>(emptyState());
   const [messages, setMessages] = useState<ChatMessage[]>([GREETING]);
   const [sending, setSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("collecting");
+  const [demoRunning, setDemoRunning] = useState(false);
+  const [scenarios, setScenarios] = useState<DemoScenario[]>([]);
 
   const [manualPlaceCount, setManualPlaceCount] = useState(0);
   const [candidates, setCandidates] = useState<CandidateView[]>([]);
@@ -65,12 +74,25 @@ export default function Home() {
   const [autoError, setAutoError] = useState<string | null>(null);
   const [manualError, setManualError] = useState<string | null>(null);
 
-  async function handleSend(message: string) {
+  useEffect(() => {
+    fetch("/api/demo/scenarios")
+      .then((res) => res.json())
+      .then((data: { scenarios: DemoScenario[] }) => setScenarios(data.scenarios))
+      .catch(() => setScenarios([]));
+  }, []);
+
+  function updateCaseState(next: CaseState) {
+    caseStateRef.current = next;
+    setCaseStateView(next);
+  }
+
+  /** @returns done 여부. 네트워크/LLM 오류가 나면 false를 반환한다. */
+  async function handleSend(message: string): Promise<boolean> {
     setChatError(null);
     setMessages((prev) => [...prev, { role: "user", text: message }]);
     setSending(true);
     try {
-      const body = JSON.stringify({ state: caseState, message });
+      const body = JSON.stringify({ state: caseStateRef.current, message });
       let res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -89,20 +111,46 @@ export default function Home() {
       const data = (await res.json()) as ChatApiResponse;
       if (!res.ok) {
         setChatError(data.error ?? "오류가 발생했어요. 다시 시도해 주세요.");
-        return;
+        return false;
       }
-      setCaseState(data.state);
+      updateCaseState(data.state);
       setMessages((prev) => [
         ...prev,
         { role: "assistant", text: data.reply, reason: data.question?.reason },
       ]);
       if (data.done) {
         void startPlanning(data.state);
+        return true;
       }
+      return false;
     } catch {
       setChatError("네트워크 오류가 발생했어요. 다시 시도해 주세요.");
+      return false;
     } finally {
       setSending(false);
+    }
+  }
+
+  async function handleRunScenario(scenario: DemoScenario) {
+    updateCaseState(emptyState());
+    setMessages([GREETING]);
+    setPhase("collecting");
+    setChatError(null);
+    setCandidates([]);
+    setChannelStatus({});
+    setGuideScripts([]);
+    setAutoError(null);
+    setManualError(null);
+    setManualPlaceCount(0);
+    setDemoRunning(true);
+
+    try {
+      for (const line of scenario.script) {
+        const done = await handleSend(line);
+        if (done) break;
+      }
+    } finally {
+      setDemoRunning(false);
     }
   }
 
@@ -173,15 +221,37 @@ export default function Home() {
 
   return (
     <main className="flex min-h-screen flex-col bg-white">
-      <header className="border-b border-gray-200 px-4 py-2 text-xs text-gray-500">
-        <span className="font-medium text-gray-700">되짚어 찾기</span> — 대화 내용은 저장되지
-        않으며, 알림을 켠 경우 검색 조건과 이메일 주소만 14일간 보관됩니다.
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-2 text-xs text-gray-500">
+        <span>
+          <span className="font-medium text-gray-700">되짚어 찾기</span> — 대화 내용은 저장되지
+          않으며, 알림을 켠 경우 검색 조건과 이메일 주소만 14일간 보관됩니다.
+        </span>
+        {scenarios.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="text-gray-400">데모 시나리오:</span>
+            {scenarios.map((s) => (
+              <button
+                key={s.id}
+                onClick={() => void handleRunScenario(s)}
+                disabled={demoRunning || sending}
+                className="rounded-full border border-gray-300 px-2 py-1 text-gray-600 disabled:opacity-40"
+              >
+                {s.title}
+              </button>
+            ))}
+          </div>
+        )}
       </header>
 
       {phase === "collecting" && (
         <div className="flex flex-1 flex-col md:flex-row">
           <section className="flex min-h-[60vh] flex-1 flex-col border-b border-gray-200 md:border-b-0 md:border-r">
-            <ChatPanel messages={messages} onSend={handleSend} disabled={sending} error={chatError} />
+            <ChatPanel
+              messages={messages}
+              onSend={(m) => void handleSend(m)}
+              disabled={sending || demoRunning}
+              error={chatError}
+            />
           </section>
           <details className="md:hidden" open={false}>
             <summary className="cursor-pointer px-4 py-2 text-sm text-gray-500">
