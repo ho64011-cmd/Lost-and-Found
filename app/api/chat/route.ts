@@ -74,12 +74,23 @@ export async function POST(req: NextRequest) {
       done: false,
     });
   } catch (err) {
+    // TEMP DEBUG: Vercel 배포 원인 조사용. 원인 확인 후 즉시 되돌린다.
+    function describe(e: unknown): string {
+      if (e instanceof Error) {
+        const causeStr = "cause" in e && e.cause ? ` | cause: ${describe(e.cause)}` : "";
+        return `${e.name}: ${e.message}${causeStr}`;
+      }
+      return String(e);
+    }
     if (err instanceof LLMOutputError) {
       return NextResponse.json(
-        { error: "AI 응답을 처리하지 못했어요. 다시 시도해 주세요." },
+        { error: "AI 응답을 처리하지 못했어요. 다시 시도해 주세요.", debug: describe(err) },
         { status: 502 },
       );
     }
-    return NextResponse.json({ error: "알 수 없는 오류가 발생했어요." }, { status: 500 });
+    return NextResponse.json(
+      { error: "알 수 없는 오류가 발생했어요.", debug: describe(err) },
+      { status: 500 },
+    );
   }
 }
