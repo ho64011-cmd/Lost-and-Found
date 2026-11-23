@@ -8,9 +8,11 @@ import {
   recordNotification,
 } from "@/lib/watchStore";
 import { signWatchToken, verifyWatchToken } from "@/lib/watchToken";
-import { buildConfirmationEmail, buildNewCandidatesEmail, sendEmail } from "@/lib/notify";
+import { buildConfirmationEmail, buildNewCandidatesEmail, maskEmail, sendEmail } from "@/lib/notify";
 
 const SITE_URL = "http://localhost:3000";
+// 실제 받을 수 있는 주소로 테스트하려면: npm run notify:demo -- your@email.com
+const TEST_EMAIL = process.argv[2] ?? "demo@example.com";
 
 function checkEnv(): boolean {
   const hasRedis =
@@ -37,13 +39,14 @@ async function main() {
   }
 
   console.log("1) 알림 등록 (POST /api/watch 상당)");
-  const sub = await createSubscription("demo@example.com", { category: "지갑" });
-  console.log(`   id=${sub.id} email=demo@e*** confirmed=${sub.confirmed}`);
+  const sub = await createSubscription(TEST_EMAIL, { category: "지갑" });
+  console.log(`   id=${sub.id} email=${maskEmail(sub.email)} confirmed=${sub.confirmed}`);
 
   console.log("\n2) 확인 메일 발송");
   const confirmToken = signWatchToken(sub.id, "confirm");
   const confirmUrl = `${SITE_URL}/api/watch/${sub.id}/confirm?token=${confirmToken}`;
-  await sendEmail({ to: sub.email, ...buildConfirmationEmail(confirmUrl) });
+  const confirmSendResult = await sendEmail({ to: sub.email, ...buildConfirmationEmail(confirmUrl) });
+  console.log(`   발송 결과: ${JSON.stringify(confirmSendResult)}`);
 
   console.log("\n3) 사용자가 확인 링크를 클릭했다고 가정");
   console.log(`   토큰 검증 결과: ${verifyWatchToken(sub.id, "confirm", confirmToken)}`);
