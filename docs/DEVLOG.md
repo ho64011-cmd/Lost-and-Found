@@ -65,3 +65,21 @@ PRD §14 일정에 따른 Phase별 진행 기록.
 - 배포 직후 `/api/chat`이 100% 502로 실패 — 원인은 Vercel 환경변수 `ANTHROPIC_API_KEY` 값에 줄바꿈과 `LLM_MODEL=...`이 함께 들어가 Anthropic SDK가 "is not a legal HTTP header value" 오류를 던진 것. 원인 조사 중 임시 디버그 코드로 상세 오류를 노출했다가 **API 키 일부가 공개 HTTP 응답에 잠깐 노출되는 보안 사고가 있었다** — 즉시 디버그 코드를 되돌려 push했고(git 커밋 이력에는 키가 남지 않음), 사용자에게 키 폐기·재발급을 안내해 조치 완료
 - 환경변수를 정리(키 값만 단독으로 재설정)하고 재배포 후 정상 동작 확인
 - F1 LLM 호출이 간헉적으로(관찰상 약 20~25%) 스키마 검증에 실패하는 현상을 프로덕션에서도 확인(로컬에서도 동일 관찰) — PRD §16의 "1회 재시도" 정책(서버 쪽)은 그대로 유지하되, 사용자가 수동으로 다시 입력하지 않도록 클라이언트에서 502 응답 시 동일 요청을 1회 자동 재전송하도록 보강
+
+## P2 (2026-11-23)
+
+### 달성
+
+- **F9 데모 모드**: 실제 API에서 대표 습득물 3건(지갑-카페/지하철, 이어폰-지하철, 우산-버스) 선정해 `demo/scenarios.json`에 스냅샷+발화 스크립트 저장. `npm run demo:verify`로 3건 모두 상위 5건 내(1위) 포함 확인. `GET /api/demo/scenarios` + 상단바 데모 버튼 3개로 F1~F7 전체 자동 재생 구현, 브라우저로 "우산-버스" 시나리오 끝까지 검증(타겟 레코드 2위로 포함)
+- **F10 평가 하네스**: `eval/collect-fixtures.ts`로 실제 API에서 10개 분류 77건 수집(카테고리별 최대 8건 캡). `eval/run.ts`가 레코드마다 LLM으로 "참 이야기"를 합성하고, 3단계 혼동 페르소나(low/mid/high)로 사용자 시뮬레이터를 돌려 baseline(키워드 1회 검색) vs proposed(최대 6턴 전체 파이프라인)를 비교. 시간/비용 제약으로 대상 레코드는 8건으로 축소(사용자 승인). `docs/eval-report.md` + `docs/eval-results.csv` 생성
+  - 결과를 있는 그대로 보고: Hit@5/MRR이 두 방식 모두 100%/1.000으로 동일하게 나왔다. 원인은 평가용 후보 풀을 분류별 ≤8건으로 좁혀 채점한 설계상 baseline도 쉽게 맞히는 구조였기 때문 — "장소 재구성"의 이득을 이 지표가 충분히 측정하지 못했다는 한계로 리포트에 명시(조작 없음, PRD §11.4)
+  - proposed의 실행 성공률(62.5%, 15/24)이 baseline(100%)보다 낮게 나옴 — 멀티턴 대화는 LLM 호출이 누적되어 간헉적 실패 확률이 복리로 쌓인다는 걸 수치로 확인. 평가 하네스 자체에도 1회 재시도 후 건너뛰는 복원력을 추가해 전체가 죽지 않게 함
+- **F8 알림(코드 완성, 라이브 검증은 Upstash 설정 대기)**: `lib/notify.ts`(Resend, 키 없으면 콘솔 미리보기), `lib/watchToken.ts`(HMAC 서명/검증 + 테스트), `lib/watchStore.ts`(Upstash Redis, 14일 TTL, 하루 3회 발송 제한), `POST/DELETE /api/watch`, `GET /api/watch/:id/confirm|unsubscribe`(HTML 안내 페이지), `GET /api/cron/rescan`(CRON_SECRET 인증). 결과화면에 알림 등록 카드 추가. `npm run notify:demo`로 AC1(등록→확인메일→확인→모의후보→알림메일) 재현 스크립트 작성 — 단, Upstash 환경변수(`KV_REST_API_URL/TOKEN` 또는 `UPSTASH_REDIS_REST_URL/TOKEN`)가 아직 없어 실제 실행은 사용자의 Vercel 마켓플레이스 Upstash 생성 완료 후 검증 필요
+- `WATCH_TOKEN_SECRET`은 외부 계정이 필요 없어 즉시 랜덤 생성해 `.env.local`에 채움(Vercel에도 동일 값 등록 필요)
+
+### 미달 / 다음 Phase(P3)로 이동
+
+- F8 Upstash 연동 라이브 검증 (`npm run notify:demo` 실제 실행, Vercel Cron 설정)
+- Vercel에 `WATCH_TOKEN_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, `CRON_SECRET`, Upstash 변수 추가 + 재배포
+- 소개자료, 시연 영상, 제출 서류 (§13)
+- 평가 표본을 PRD 권장 30~50건으로 확장하는 선택지(시간이 허용되면)

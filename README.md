@@ -29,13 +29,15 @@ npm run lint
 ## 평가 재현
 
 ```bash
-npm run eval     # docs/eval-report.md, docs/eval-results.csv 생성
+npm run eval:collect   # eval/fixtures/records.json 갱신 (실제 API에서 후보 풀 재수집)
+npm run eval            # docs/eval-report.md, docs/eval-results.csv 생성
 ```
 
 ## 데모
 
 ```bash
 npm run demo:verify   # 사전 검증된 3개 시나리오가 상위 5건에 포함되는지 확인
+npm run notify:demo    # F8 알림 흐름(등록→확인메일→확인→모의후보→알림메일) 로컬 재현
 ```
 
 ## 배포
