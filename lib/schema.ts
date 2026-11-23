@@ -51,12 +51,15 @@ export const ExtractedPlaceSchema = z.object({
 
 export const ExtractionResultSchema = z.object({
   places: z.array(ExtractedPlaceSchema),
-  route: z.array(z.string()),
+  // route/userWantsSearchNow/corrections는 LLM이 간헉적으로 빠뜨려도(예: 해당
+  // 발화에 이동경로나 정정이 없는 경우) 전체 검증이 실패하지 않도록 기본값을
+  // 둔다. 기본값은 "정보 없음/false"로, 없는 사실을 만들어내지 않는다.
+  route: z.array(z.string()).default([]),
   item: ItemAttributesSchema,
   lostDate: TimeWindowSchema.optional(),
   region: z.string().optional(),
-  userWantsSearchNow: z.boolean(),
-  corrections: z.array(z.string()),
+  userWantsSearchNow: z.boolean().default(false),
+  corrections: z.array(z.string()).default([]),
 });
 
 export type ExtractionResultLLM = z.infer<typeof ExtractionResultSchema>;
