@@ -1,0 +1,152 @@
+// 모든 Anthropic LLM 호출은 이 파일을 통해서만 이루어진다 (§16 원칙 3).
+// 구조화 출력은 tool use(JSON schema)로 강제하고, zod로 검증한 뒤에만 사용한다.
+// 검증 실패 시 1회 재시도하고, 그래도 실패하면 안전한 오류를 던진다.
+import Anthropic from "@anthropic-ai/sdk";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+import type { CaseState } from "@/lib/types";
+import {
+  CandidateQuestionsSchema,
+  ExtractionResultSchema,
+  type CandidateQuestionsLLM,
+  type ExtractionResultLLM,
+} from "@/lib/schema";
+
+const DEFAULT_MODEL = "claude-haiku-4-5-20251001";
+
+function getModel(): string {
+  return process.env.LLM_MODEL ?? DEFAULT_MODEL;
+}
+
+let cachedClient: Anthropic | null = null;
+
+function getClient(): Anthropic {
+  if (cachedClient) return cachedClient;
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) {
+    throw new LLMOutputError("ANTHROPIC_API_KEY가 설정되지 않았습니다 (.env.local 확인).");
+  }
+  cachedClient = new Anthropic({ apiKey });
+  return cachedClient;
+}
+
+export class LLMOutputError extends Error {
+  constructor(
+    message: string,
+    public readonly cause?: unknown,
+  ) {
+    super(message);
+    this.name = "LLMOutputError";
+  }
+}
+
+export interface StructuredCallInput<T> {
+  system: string;
+  userMessage: string;
+  schema: z.ZodType<T>;
+  toolName: string;
+  toolDescription: string;
+  maxTokens?: number;
+}
+
+async function callOnce<T>(input: StructuredCallInput<T>): Promise<T> {
+  const anthropic = getClient();
+  const jsonSchema = z.toJSONSchema(input.schema as z.ZodType) as Record<string, unknown>;
+
+  const response = await anthropic.messages.create({
+    model: getModel(),
+    max_tokens: input.maxTokens ?? 1024,
+    system: input.system,
+    messages: [{ role: "user", content: input.userMessage }],
+    tools: [
+      {
+        name: input.toolName,
+        description: input.toolDescription,
+        input_schema: jsonSchema as Anthropic.Tool["input_schema"],
+      },
+    ],
+    tool_choice: { type: "tool", name: input.toolName },
+  });
+
+  const toolUse = response.content.find(
+    (block): block is Anthropic.ToolUseBlock => block.type === "tool_use",
+  );
+  if (!toolUse) {
+    throw new LLMOutputError("LLM이 구조화 출력(tool_use)을 반환하지 않았습니다.");
+  }
+
+  const parsed = input.schema.safeParse(toolUse.input);
+  if (!parsed.success) {
+    throw new LLMOutputError("LLM 출력이 스키마와 일치하지 않습니다.", parsed.error);
+  }
+  return parsed.data;
+}
+
+/** 구조화 출력(JSON schema)을 강제한 LLM 호출. 1회 재시도 후에도 실패하면 던진다. */
+export async function callStructured<T>(input: StructuredCallInput<T>): Promise<T> {
+  try {
+    return await callOnce(input);
+  } catch {
+    try {
+      return await callOnce(input);
+    } catch (retryErr) {
+      throw new LLMOutputError("LLM 호출이 반복적으로 실패했습니다.", retryErr);
+    }
+  }
+}
+
+const promptCache = new Map<string, string>();
+
+function getPrompt(fileName: string): string {
+  const cached = promptCache.get(fileName);
+  if (cached) return cached;
+  const text = readFileSync(join(process.cwd(), "prompts", fileName), "utf-8");
+  promptCache.set(fileName, text);
+  return text;
+}
+
+/**
+ * F1: 사용자 발화 + 대화 맥락에서 장소/이동경로/시간/물건속성/확신수준/증거등급을
+ * 구조화 추출한다 (prompts/extract.md).
+ */
+export async function extractCaseUpdate(
+  conversationContext: string,
+  userMessage: string,
+): Promise<ExtractionResultLLM> {
+  return callStructured({
+    system: getPrompt("extract.md"),
+    userMessage: `지금까지 대화 맥락:\n${conversationContext || "(없음, 첫 발화)"}\n\n사용자의 새 발화:\n${userMessage}`,
+    schema: ExtractionResultSchema,
+    toolName: "extract_case_state",
+    toolDescription:
+      "사용자 발화에서 장소/이동경로/시간/물건속성/확신수준/증거등급을 구조화 추출한다.",
+  });
+}
+
+function describePlacesForPrompt(state: CaseState): string {
+  if (state.places.length === 0) return "(아직 장소 가설 없음)";
+  return state.places
+    .map((p) => `- id=${p.id}, 이름=${p.label}, 종류=${p.kind}, 현재확률=${p.weight.toFixed(3)}`)
+    .join("\n");
+}
+
+/**
+ * F3: 현재 장소 가설을 입력으로 후보 질문 3~5개(+답변 우도)를 생성한다
+ * (prompts/questions.md). 어떤 질문을 실제로 던질지는 lib/core/question.ts의
+ * selectQuestion()이 결정론적으로 선택한다 - 여기서는 재료만 만든다.
+ */
+export async function generateCandidateQuestions(
+  state: CaseState,
+): Promise<CandidateQuestionsLLM> {
+  const askedList =
+    state.asked.length > 0 ? state.asked.map((q) => `- ${q.text}`).join("\n") : "(없음)";
+
+  return callStructured({
+    system: getPrompt("questions.md"),
+    userMessage: `현재 장소 가설:\n${describePlacesForPrompt(state)}\n\n이미 물어본 질문:\n${askedList}`,
+    schema: CandidateQuestionsSchema,
+    toolName: "propose_questions",
+    toolDescription: "현재 장소 가설을 가장 잘 구분할 후보 질문 3~5개와 답변별 장소 우도를 생성한다.",
+  });
+}
