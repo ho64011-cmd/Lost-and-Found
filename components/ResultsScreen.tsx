@@ -2,7 +2,8 @@
 // 상태를 항상 보여준다 (PRD §10, F5 AC2).
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import type { SearchQuery } from "@/lib/sources/types";
 
 export interface CandidateView {
   record: {
@@ -31,6 +32,7 @@ interface ResultsScreenProps {
   guideScripts: GuideScriptView[];
   autoError: string | null;
   manualError: string | null;
+  watchQuery: SearchQuery;
 }
 
 const CHANNEL_LABEL: Record<string, string> = {
@@ -50,6 +52,69 @@ function copyToClipboard(text: string) {
   }
 }
 
+function NotifyCard({ watchQuery }: { watchQuery: SearchQuery }) {
+  const [email, setEmail] = useState("");
+  const [status, setStatus] = useState<"idle" | "sending" | "done" | "error">("idle");
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    const trimmed = email.trim();
+    if (!trimmed || status === "sending") return;
+    setStatus("sending");
+    setMessage(null);
+    try {
+      const res = await fetch("/api/watch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ queryJson: watchQuery, email: trimmed }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setStatus("error");
+        setMessage(data.error ?? "알림 등록에 실패했어요.");
+        return;
+      }
+      setStatus("done");
+      setMessage("확인 메일을 보냈어요. 메일함에서 확인 링크를 눌러야 알림이 시작돼요.");
+    } catch {
+      setStatus("error");
+      setMessage("네트워크 오류가 발생했어요.");
+    }
+  }
+
+  return (
+    <div className="m-4 rounded-xl border border-gray-200 p-4">
+      <p className="font-medium">새 습득물이 올라오면 알려 드릴까요?</p>
+      <p className="mt-1 text-xs text-gray-500">
+        이메일 주소와 검색 조건만 14일간 저장되며, 대화 내용은 저장되지 않습니다.
+      </p>
+      {status === "done" ? (
+        <p className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-700">{message}</p>
+      ) : (
+        <form onSubmit={handleSubmit} className="mt-3 flex gap-2">
+          <input
+            type="email"
+            required
+            placeholder="이메일 주소"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="flex-1 rounded-full border border-gray-300 px-3 py-2 text-sm focus:border-blue-400 focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={status === "sending"}
+            className="rounded-full bg-blue-500 px-4 py-2 text-sm text-white disabled:opacity-40"
+          >
+            알림 받기
+          </button>
+        </form>
+      )}
+      {status === "error" && message && <p className="mt-2 text-xs text-red-600">{message}</p>}
+    </div>
+  );
+}
+
 export function ResultsScreen({
   candidates,
   channelStatus,
@@ -57,6 +122,7 @@ export function ResultsScreen({
   guideScripts,
   autoError,
   manualError,
+  watchQuery,
 }: ResultsScreenProps) {
   const [tab, setTab] = useState<"auto" | "manual">("auto");
 
@@ -172,6 +238,8 @@ export function ResultsScreen({
           ))}
         </div>
       )}
+
+      <NotifyCard watchQuery={watchQuery} />
     </div>
   );
 }

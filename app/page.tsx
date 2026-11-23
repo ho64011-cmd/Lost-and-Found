@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CaseState, Place } from "@/lib/types";
+import { buildSearchQuery, type SearchQuery } from "@/lib/sources/types";
 import { ChatPanel, type ChatMessage } from "@/components/ChatPanel";
 import { Timeline } from "@/components/Timeline";
 import { ResultsScreen, type CandidateView, type GuideScriptView } from "@/components/ResultsScreen";
@@ -68,6 +69,7 @@ export default function Home() {
   const [scenarios, setScenarios] = useState<DemoScenario[]>([]);
 
   const [manualPlaceCount, setManualPlaceCount] = useState(0);
+  const [watchQuery, setWatchQuery] = useState<SearchQuery>({});
   const [candidates, setCandidates] = useState<CandidateView[]>([]);
   const [channelStatus, setChannelStatus] = useState<Record<string, ChannelStatus>>({});
   const [guideScripts, setGuideScripts] = useState<GuideScriptView[]>([]);
@@ -156,6 +158,7 @@ export default function Home() {
 
   async function startPlanning(state: CaseState) {
     setPhase("loading");
+    setWatchQuery(buildSearchQuery(state));
 
     let plan: PlanApiResponse["plan"] | null = null;
     try {
@@ -281,6 +284,7 @@ export default function Home() {
           guideScripts={guideScripts}
           autoError={autoError}
           manualError={manualError}
+          watchQuery={watchQuery}
         />
       )}
     </main>
