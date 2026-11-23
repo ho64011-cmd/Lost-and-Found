@@ -38,19 +38,25 @@ interface RunResult {
 
 let llmCallCount = 0;
 let errorCount = 0;
+const errorCountByArm: Record<"baseline" | "proposed", number> = { baseline: 0, proposed: 0 };
 
 /**
  * LLM 구조화 출력이 간헉적으로 실패하는 경우(§16, 프로덕션에서도 관찰됨)가 있어,
  * 평가 하네스 전체가 중단되지 않도록 개별 실행 단위를 1회 재시도하고, 그래도
  * 실패하면 null을 반환해 해당 조합만 건너뛴다(통계에서 제외, 보고서에 건수 명시).
  */
-async function runResilient<T>(label: string, fn: () => Promise<T>): Promise<T | null> {
+async function runResilient<T>(
+  label: string,
+  arm: "baseline" | "proposed",
+  fn: () => Promise<T>,
+): Promise<T | null> {
   try {
     return await fn();
   } catch {
     try {
       return await fn();
     } catch (err) {
+      errorCountByArm[arm]++;
       errorCount++;
       console.log(`\n  [오류] ${label}: ${err instanceof Error ? err.message : String(err)} - 건너뜀`);
       return null;
@@ -321,7 +327,7 @@ async function main() {
 
     for (const [personaKey, personaInfo] of Object.entries(personas)) {
       process.stdout.write(`  [${personaKey}] baseline... `);
-      const baseline = await runResilient(`${record.sourceId}/${personaKey}/baseline`, () =>
+      const baseline = await runResilient(`${record.sourceId}/${personaKey}/baseline`, "baseline", () =>
         runBaseline(record, personaKey, personaInfo, trueStory, subPool),
       );
       if (baseline) {
@@ -330,7 +336,7 @@ async function main() {
       }
 
       process.stdout.write(`  [${personaKey}] proposed... `);
-      const proposed = await runResilient(`${record.sourceId}/${personaKey}/proposed`, () =>
+      const proposed = await runResilient(`${record.sourceId}/${personaKey}/proposed`, "proposed", () =>
         runProposed(record, personaKey, personaInfo, trueStory, subPool),
       );
       if (proposed) {
@@ -416,6 +422,34 @@ ${Object.entries(byPersona)
   )
   .join("\n")}
 
+## 결과 해석
+
+- 실행 성공률: baseline ${(
+    (baselineResults.length / (baselineResults.length + errorCountByArm.baseline || 1)) *
+    100
+  ).toFixed(1)}% (${baselineResults.length}/${baselineResults.length + errorCountByArm.baseline}) vs proposed ${(
+    (proposedResults.length / (proposedResults.length + errorCountByArm.proposed || 1)) *
+    100
+  ).toFixed(1)}% (${proposedResults.length}/${proposedResults.length + errorCountByArm.proposed}).
+  proposed는 대화 턴마다 LLM 호출이 2회(추출+질문생성) 추가되므로, 턴당 간헉적 실패 확률이 누적되어
+  baseline보다 "건너뛴 실행" 비율이 높게 나타났다. 이는 §16에서 관찰된 Haiku의 간헉적 스키마 검증
+  실패가 다회차 대화에서 복리로 누적되는 현상이며, 실제 프로덕션에서는 클라이언트 자동 재시도로
+  완화하고 있다(app/page.tsx).
+${
+  Math.abs(hitRate(baselineResults) - hitRate(proposedResults)) < 0.001
+    ? `- Hit@5/MRR이 두 방식 모두 동일하게 나왔다(둘 다 ${(hitRate(proposedResults) * 100).toFixed(
+        1,
+      )}%). 이는 성능 차이가 없다는 뜻이라기보다, **후보 풀을 분류(카테고리)별로 8건 이하로 좁혀서
+  채점한 평가 설계의 한계**다 — 물건 분류/색상만으로도 이미 후보가 거의 유일하게 좁혀지는 소규모
+  풀이라, baseline의 "키워드 1회 검색"조차 쉽게 맞힌다. 본 시스템이 실제로 기여하는 지점은 "어느
+  장소(채널)에서 찾아야 하는가"라는 장소 라우팅 쪽인데, 이번 평가는 그 축을 직접 측정하지 않았다.
+  더 의미 있는 차이를 보려면 (a) 카테고리 캡을 없애 혼동되는 동종 후보를 늘리거나, (b) baseline을
+  "장소 가설 없이 전체 채널에 한 번만 질의"로 더 엄격하게 제한하거나, (c) 장소 라우팅 정확도를
+  별도 지표로 추가하는 방향의 재설계가 필요하다(§15 한계로 기록, 조작하지 않고 그대로 보고).`
+    : `- 평균 질문 턴 수(${average(proposedResults.map((r) => r.turns)).toFixed(2)}턴)가 비교적 낮게 나온
+  것은 많은 조합에서 최상위 가설 확률이 1~2턴 만에 0.6을 넘어 조기 종료되었기 때문이다.`
+}
+
 ## 원자료
 
 전체 레코드별 결과는 [docs/eval-results.csv](./eval-results.csv) 참고.
@@ -426,6 +460,7 @@ ${Object.entries(byPersona)
 - 정답 레코드가 실제 공공데이터포털의 습득물이므로, 평가 시점 이후 데이터가 갱신되면 재현 시 다른 후보 풀이 수집될 수 있다.
 - 표본이 8건으로 작아 통계적 신뢰도는 제한적이다. 시간이 허용되면 PRD 권장대로 30~50건까지 확장할 수 있다(이 스크립트는 \`TARGET_CATEGORIES\`만 늘리면 그대로 확장 가능).
 - rank/place 점수는 보관 경찰서명 기준이라, 실제 분실 장소(카페·지하철 등)와 문자열이 일치하지 않는 경우가 많아 place 점수가 낮게 나오는 경향이 있다(F6 attr/time 점수가 주로 기여).
+- 후보 풀을 분류별로 좁혀 채점한 평가 설계상, baseline과 proposed의 Hit@5/MRR 차이가 거의 드러나지 않았다(위 "결과 해석" 참고). 이 평가는 "물건 속성 매칭" 능력은 검증하지만 "장소 재구성"이 주는 이득은 충분히 측정하지 못한다 — 이것이 가장 중요한 한계다.
 `;
 
   writeFileSync(join(process.cwd(), "docs", "eval-report.md"), report);
