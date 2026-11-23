@@ -3,46 +3,12 @@
 // state를 받아 갱신된 state를 돌려준다 (F11).
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { CONFIDENCE_LEVELS, PLACE_KINDS } from "@/lib/schema";
+import { CaseStateSchema } from "@/lib/apiSchemas";
 import type { CaseState } from "@/lib/types";
 import { extractCaseUpdate, generateCandidateQuestions, LLMOutputError } from "@/lib/llm";
 import { applyExtraction, summarizeStateForPrompt } from "@/lib/core/state";
 import { shouldStopAsking } from "@/lib/core/decide";
 import { selectQuestion } from "@/lib/core/question";
-
-const TimeWindowSchema = z.object({
-  from: z.string().optional(),
-  to: z.string().optional(),
-  fuzzy: z.boolean(),
-});
-
-const PlaceSchema = z.object({
-  id: z.string(),
-  kind: z.enum(PLACE_KINDS),
-  label: z.string(),
-  timeWindow: TimeWindowSchema.optional(),
-  weight: z.number(),
-  confidence: z.enum(CONFIDENCE_LEVELS),
-});
-
-const CaseStateSchema = z.object({
-  places: z.array(PlaceSchema),
-  route: z.array(z.string()),
-  item: z.object({
-    category: z.string().optional(),
-    color: z.string().optional(),
-    brand: z.string().optional(),
-    features: z.array(z.string()).optional(),
-    confidenceNote: z.string().optional(),
-  }),
-  lostDate: TimeWindowSchema.optional(),
-  region: z.string().optional(),
-  asked: z.array(
-    z.object({ id: z.string(), text: z.string(), reason: z.string(), answer: z.string().optional() }),
-  ),
-  turn: z.number(),
-  status: z.enum(["collecting", "planning", "done"]),
-});
 
 const RequestSchema = z.object({
   state: CaseStateSchema,
