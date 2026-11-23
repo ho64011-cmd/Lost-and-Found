@@ -30,3 +30,10 @@ PRD §14 일정에 따른 Phase별 진행 기록.
 
 - 공공데이터포털 활용신청 승인 지연 시 P1 일정에 영향. 어댑터 인터페이스가 이미 분리되어 있어 승인 즉시 `police.ts`/`portal.ts`만 교체하면 된다
 - `/api/chat`의 실제 LLM 호출은 API 키가 없어 아직 검증되지 않았다. 구조화 출력 스키마·재시도 로직은 코드 레벨에서 준비돼 있으나, 실제 모델 응답 품질은 키 확보 후 확인이 필요하다
+
+### P0 추가 진행 (같은 날, 키 확보 후)
+
+- `ANTHROPIC_API_KEY` 확보 후 `/api/chat` 실제 호출 3턴 검증 완료 (카페/지하철 가설 생성 → route 기록 → 증거 반영 → "그냥 찾아줘" 종료까지 end-to-end 확인). 간헉적 스키마 검증 실패 1건 발견 → `ExtractionResultSchema`의 보조 필드(route/userWantsSearchNow/corrections)에 기본값을 둬서 완화
+- 사용자가 공유한 OpenAPI 활용가이드 PDF 2건(`docs/guides/`)을 확인한 결과, PRD가 가정한 "포털기관 통합 서비스"는 존재하지 않고 **경찰청 습득물정보조회서비스(LosfundInfoInqireService)** 단일 기관 서비스만 확인됨. `portal.ts`는 근거 없는 채널로 남겨두고, `police.ts`를 이 서비스의 실제 XML API 호출로 교체
+- `DATA_GO_KR_SERVICE_KEY` 확보 후 실제 호출 시 403(`SERVICE_KEY_IS_NOT_REGISTERED_ERROR`) 발생 → 원인은 (1) `.env.local` 값에 섞인 공백 (2) 이미 URL-인코딩된 "Encoding" 키를 코드가 다시 인코딩한 이중 인코딩이었다. `normalizeServiceKey()`로 공백 제거 + 인코딩 여부 자동 판별하도록 수정. 추가로 `fast-xml-parser`가 `resultCode "00"`을 숫자로 파싱해 성공 응답을 실패로 오판하던 버그도 `parseTagValue: false`로 수정. 실제 호출로 검증 완료(지갑 검색 20건, 당일 습득물 포함)
+- `portal_lostfund` 채널은 미구현 상태 유지(근거 문서 없음) — Promise.allSettled 구조상 라우팅/검색 파이프라인 전체는 정상 동작
