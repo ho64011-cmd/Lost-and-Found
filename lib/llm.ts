@@ -5,12 +5,16 @@ import Anthropic from "@anthropic-ai/sdk";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import type { CaseState } from "@/lib/types";
+import type { CaseState, ItemAttributes } from "@/lib/types";
 import {
+  AttrScoresSchema,
   CandidateQuestionsSchema,
   ExtractionResultSchema,
+  GuideResultSchema,
+  type AttrScoresLLM,
   type CandidateQuestionsLLM,
   type ExtractionResultLLM,
+  type GuideResultLLM,
 } from "@/lib/schema";
 
 const DEFAULT_MODEL = "claude-haiku-4-5-20251001";
@@ -148,5 +152,82 @@ export async function generateCandidateQuestions(
     schema: CandidateQuestionsSchema,
     toolName: "propose_questions",
     toolDescription: "현재 장소 가설을 가장 잘 구분할 후보 질문 3~5개와 답변별 장소 우도를 생성한다.",
+  });
+}
+
+function describeItemForPrompt(item: ItemAttributes): string {
+  const parts = [
+    item.category && `분류: ${item.category}`,
+    item.color && `색상: ${item.color}`,
+    item.brand && `브랜드: ${item.brand}`,
+    item.features?.length && `특징: ${item.features.join(", ")}`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(" / ") : "(사용자가 물건 속성을 거의 말하지 않음)";
+}
+
+export interface CandidateForScoring {
+  sourceId: string;
+  name: string;
+  category?: string;
+  color?: string;
+  description?: string;
+}
+
+/**
+ * F6: 사용자가 설명한 물건과 후보 목록의 속성 일치도를 배치로 평가한다
+ * (prompts/rank.md). 시간/장소 점수와 최종 합산은 lib/core/rank.ts가 담당한다.
+ */
+export async function scoreCandidateAttributes(
+  item: ItemAttributes,
+  candidates: CandidateForScoring[],
+): Promise<AttrScoresLLM> {
+  if (candidates.length === 0) return { scores: [] };
+
+  const candidateList = candidates
+    .map((c) => {
+      const bits = [c.name, c.category, c.color ? `색상 ${c.color}` : undefined, c.description]
+        .filter(Boolean)
+        .join(" / ");
+      return `- sourceId=${c.sourceId}: ${bits}`;
+    })
+    .join("\n");
+
+  return callStructured({
+    system: getPrompt("rank.md"),
+    userMessage: `사용자가 설명한 물건:\n${describeItemForPrompt(item)}\n\n후보 목록:\n${candidateList}`,
+    schema: AttrScoresSchema,
+    toolName: "score_candidates",
+    toolDescription: "사용자가 설명한 물건과 각 후보의 속성 일치도(0~1)와 근거를 배치로 평가한다.",
+    maxTokens: 2048,
+  });
+}
+
+export interface ManualGuidePlace {
+  label: string;
+  guideTarget: string;
+}
+
+/**
+ * F7: 직접 문의가 필요한 장소별 전화/방문 스크립트와 체크리스트를 생성한다
+ * (prompts/guide.md). 사용자 입력에 없는 사실을 채우지 않는다.
+ */
+export async function generateGuideScripts(
+  state: CaseState,
+  manualPlaces: ManualGuidePlace[],
+): Promise<GuideResultLLM> {
+  if (manualPlaces.length === 0) return { scripts: [] };
+
+  const placesDesc = manualPlaces.map((p) => `- ${p.label} (문의 대상: ${p.guideTarget})`).join("\n");
+  const lostDateDesc = state.lostDate
+    ? `${state.lostDate.from ?? "?"} ~ ${state.lostDate.to ?? "?"}${state.lostDate.fuzzy ? " (불확실)" : ""}`
+    : "(사용자가 시간을 말하지 않음)";
+
+  return callStructured({
+    system: getPrompt("guide.md"),
+    userMessage: `사용자가 설명한 물건:\n${describeItemForPrompt(state.item)}\n\n분실 추정 시간: ${lostDateDesc}\n\n직접 문의가 필요한 장소:\n${placesDesc}`,
+    schema: GuideResultSchema,
+    toolName: "generate_guides",
+    toolDescription: "장소별 전화/방문 문의 스크립트와 체크리스트를 생성한다. 입력에 없는 사실은 포함하지 않는다.",
+    maxTokens: 2048,
   });
 }
