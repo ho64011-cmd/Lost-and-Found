@@ -40,7 +40,7 @@ npm run demo:verify   # 사전 검증된 3개 시나리오가 상위 5건에 포
 
 ## 배포
 
-- 배포 URL: TBD (Vercel)
+- 배포 URL: https://lost-and-found-delta-brown.vercel.app (Vercel)
 - GitHub: https://github.com/ho64011-cmd/Lost-and-Found
 
 ## 아키텍처
