@@ -1,8 +1,17 @@
-// 포털기관 분실물 서비스 (LosfundInfoInqireService) 어댑터. 경찰 외 지하철·공항·
-// 쇼핑몰 등 포털기관 보관 정보를 통합 조회한다고 알려져 있다 (§6.1).
+// "포털기관 분실물 서비스" 어댑터 자리.
 //
-// TODO: verify with guide — police.ts와 동일한 이유로 미구현. 추가로 다음도 확인:
-//   - 실제로 포함된 기관 목록 (지하철 운영사별 포함 여부)
+// 활용가이드(NIA-IFT-OpenAPI활용가이드 02.경찰청-습득물/분실물정보조회서비스)를
+// 확인한 결과, PRD가 가정했던 "지하철/공항/쇼핑몰 등 포털기관을 통합 조회하는
+// 별도 서비스"는 이 두 문서에 존재하지 않았다. 두 문서 모두 경찰청
+// (LosfundInfoInqireService=습득물, LostGoodsInfoInqireService=분실물) 단일
+// 기관 서비스였다. 즉 지하철역 등에서의 습득물도 경찰청 습득물 서비스
+// (police.ts)에 포함되어 있을 가능성이 높고(§3 경찰청이 신고받아 보관), 별도의
+// 포털 채널은 현재 근거가 없다.
+//
+// TODO: verify with guide - 공공데이터포털에 지하철 운영사(서울교통공사 등)나
+// 공항공사가 별도로 제공하는 습득물 API가 있는지는 추가 확인이 필요하다. 그
+// 전까지는 호출하지 않고 "미구현"을 반환한다 (라우팅 규칙표의 보조 채널로만
+// 남겨둔다).
 import type { LostItemSource, SearchQuery, SourceResult } from "@/lib/sources/types";
 
 const CHANNEL = "portal_lostfund";
@@ -10,21 +19,11 @@ const CHANNEL = "portal_lostfund";
 export const portalSource: LostItemSource = {
   channel: CHANNEL,
   async search(_query: SearchQuery): Promise<SourceResult> {
-    const serviceKey = process.env.DATA_GO_KR_SERVICE_KEY;
-    if (!serviceKey) {
-      return {
-        channel: CHANNEL,
-        status: "failed",
-        records: [],
-        error: "DATA_GO_KR_SERVICE_KEY 미설정 (활용신청 승인 대기 중 - §16 질문 1)",
-      };
-    }
-    // TODO: verify with guide - 엔드포인트/파라미터/응답 필드 확정 후 구현
     return {
       channel: CHANNEL,
       status: "failed",
       records: [],
-      error: "NOT_IMPLEMENTED: 활용가이드 필드 명세 확인 전까지 미구현",
+      error: "NOT_IMPLEMENTED: 포털기관 통합 서비스 근거 미확인 (portal.ts 주석 참고)",
     };
   },
 };

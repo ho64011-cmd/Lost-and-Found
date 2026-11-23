@@ -1,10 +1,13 @@
 // F5 탐색 라우터 규칙표 (PRD §4 F5). 어떤 장소 kind를 자동 검색/직접 문의로
 // 보낼지 정의한다.
 //
-// TODO: verify with guide — 포털기관 분실물 서비스(LosfundInfoInqireService)에
-// 실제로 어떤 운영기관(지하철/공항/쇼핑몰 등)이 포함되는지, 경찰청 서비스
-// (LostGoodsInfoInqireService)의 보관 범위가 무엇인지는 공공데이터포털 활용가이드로
-// 확인 전까지 가정이다. 확인되면 이 파일의 kinds/autoChannels를 갱신한다.
+// 활용가이드 확인 결과(lib/sources/police.ts, portal.ts 주석 참고):
+// "police_found_item" = 경찰청 습득물정보조회서비스(LosfundInfoInqireService),
+// 실제 구현됨. PRD가 가정했던 별도 "포털기관 통합 서비스"는 가이드에서 확인되지
+// 않아 "portal_lostfund"는 아직 미구현 상태로 남아 있다(호출 시 항상 실패 반환,
+// Promise.allSettled로 다른 채널을 막지 않음). 지하철/공항 습득물도 결국
+// 경찰청으로 인계되는 경우가 많아 police_found_item이 실질적인 주 채널이다.
+// TODO: verify with guide — 지하철 운영사 등 자체 포털 API 존재 여부 추가 확인.
 import type { PlaceKind } from "@/lib/types";
 
 export type SearchChannel = "portal_lostfund" | "police_found_item";
