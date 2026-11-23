@@ -70,11 +70,22 @@ export default function Home() {
     setMessages((prev) => [...prev, { role: "user", text: message }]);
     setSending(true);
     try {
-      const res = await fetch("/api/chat", {
+      const body = JSON.stringify({ state: caseState, message });
+      let res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ state: caseState, message }),
+        body,
       });
+      // LLM 구조화 출력이 간헉적으로 스키마를 벗어나는 경우(502)가 있어, 사용자가
+      // 다시 입력하지 않도록 클라이언트에서 한 번만 자동 재시도한다. 서버 쪽
+      // LLM 호출 자체의 재시도 횟수(1회, §16)는 그대로 유지된다.
+      if (res.status === 502) {
+        res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+        });
+      }
       const data = (await res.json()) as ChatApiResponse;
       if (!res.ok) {
         setChatError(data.error ?? "오류가 발생했어요. 다시 시도해 주세요.");
