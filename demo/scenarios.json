@@ -40,32 +40,32 @@
     "title": "무선이어폰 - 지하철",
     "script": [
       "지하철에서 이어폰을 잃어버린 것 같아요.",
-      "그레이색 에어팟이었어요.",
-      "그냥 찾아줘"
+      "3호선 타고 신사역에서 내렸어요.",
+      "하얀색 에어팟이었어요. 그냥 찾아줘"
     ],
-    "expectedItem": { "category": "이어폰", "color": "그레이", "brand": "에어팟" },
-    "targetSourceId": "F2026112200001783",
-    "verifiedAt": "2026-11-23",
+    "expectedItem": { "category": "이어폰", "color": "화이트", "brand": "에어팟" },
+    "targetSourceId": "F2026112300003599",
+    "verifiedAt": "2026-11-24",
     "snapshot": {
-      "sourceId": "F2026112200001783",
+      "sourceId": "F2026112300003599",
       "channel": "police_found_item",
-      "name": "무선이어폰(에어팟)",
+      "name": "에어팟 무선이어폰",
       "category": "전자기기 > 무선이어폰",
-      "color": "그레이(회)",
-      "foundDate": "2026-11-16",
-      "foundPlace": "홍익지구대",
-      "storagePlace": "홍익지구대",
-      "description": "무선이어폰(에어팟)(은색)을 습득하여 보관하고 있습니다.",
+      "color": "화이트(흰)",
+      "foundDate": "2026-11-23",
+      "foundPlace": "신사파출소",
+      "storagePlace": "신사파출소",
+      "description": "에어팟 무선이어폰(화이트(흰)색)을 습득하여 보관하고 있습니다.",
       "raw": {
-        "atcId": "F2026112200001783",
+        "atcId": "F2026112300003599",
         "fdSn": "1",
         "prdtClNm": "전자기기 > 무선이어폰",
-        "clrNm": "그레이(회)",
-        "fdPrdtNm": "무선이어폰(에어팟)",
-        "fdSbjt": "무선이어폰(에어팟)(은색)을 습득하여 보관하고 있습니다.",
-        "fdFilePathImg": "https://minwon24.police.go.kr/lost112/find/getOpenapiAttachFileImage/F2026112200001783/1/C2026112200505535/1.do",
-        "depPlace": "홍익지구대",
-        "fdYmd": "2026-11-16",
+        "clrNm": "화이트(흰)",
+        "fdPrdtNm": "에어팟 무선이어폰",
+        "fdSbjt": "에어팟 무선이어폰(화이트(흰)색)을 습득하여 보관하고 있습니다.",
+        "fdFilePathImg": "https://minwon24.police.go.kr/lost112/find/getOpenapiAttachFileImage/F2026112300003599/1/C2026112300507668/1.do",
+        "depPlace": "신사파출소",
+        "fdYmd": "2026-11-23",
         "rnum": "1"
       }
     }
@@ -75,33 +75,33 @@
     "title": "우산 - 버스",
     "script": [
       "버스에서 우산을 잃어버린 것 같아요.",
-      "검은색 우산이었어요.",
-      "그냥 찾아줘"
+      "272번 버스 타고 문래역에서 내렸어요.",
+      "검은색 우산이었어요. 그냥 찾아줘"
     ],
     "expectedItem": { "category": "우산", "color": "블랙" },
-    "targetSourceId": "F2026112200000127",
-    "verifiedAt": "2026-11-23",
+    "targetSourceId": "F2026112300003972",
+    "verifiedAt": "2026-11-24",
     "snapshot": {
-      "sourceId": "F2026112200000127",
+      "sourceId": "F2026112300003972",
       "channel": "police_found_item",
-      "name": "검정색 우산",
+      "name": "우산",
       "category": "기타물품 > 기타",
       "color": "블랙(검정)",
-      "foundDate": "2026-11-22",
-      "foundPlace": "사창지구대",
-      "storagePlace": "사창지구대",
-      "description": "검정색 우산(블랙(검정)색)을 습득하여 보관하고 있습니다.",
+      "foundDate": "2026-11-23",
+      "foundPlace": "문래지구대",
+      "storagePlace": "문래지구대",
+      "description": "우산(블랙(검정)색)을 습득하여 보관하고 있습니다.",
       "raw": {
-        "atcId": "F2026112200000127",
+        "atcId": "F2026112300003972",
         "fdSn": "1",
         "prdtClNm": "기타물품 > 기타",
         "clrNm": "블랙(검정)",
-        "fdPrdtNm": "검정색 우산",
-        "fdSbjt": "검정색 우산(블랙(검정)색)을 습득하여 보관하고 있습니다.",
-        "fdFilePathImg": "https://minwon24.police.go.kr/images/sub/img02_no_img.gif",
-        "depPlace": "사창지구대",
-        "fdYmd": "2026-11-22",
-        "rnum": "2"
+        "fdPrdtNm": "우산",
+        "fdSbjt": "우산(블랙(검정)색)을 습득하여 보관하고 있습니다.",
+        "fdFilePathImg": "https://minwon24.police.go.kr/lost112/find/getOpenapiAttachFileImage/F2026112300003972/1/C2026112300507866/1.do",
+        "depPlace": "문래지구대",
+        "fdYmd": "2026-11-23",
+        "rnum": "1"
       }
     }
   }
