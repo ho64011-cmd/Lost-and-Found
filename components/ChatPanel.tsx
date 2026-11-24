@@ -1,5 +1,6 @@
-// F3: 대화형 질문 UI. 질문 말풍선 아래에 이유 한 줄을 노출하고, 입력창 옆에
-// "그냥 찾아줘" 종료 버튼을 둔다 (PRD §10).
+// F3: 대화형 질문 UI. 질문 말풍선 아래에 이유 한 줄을 노출한다 (PRD §10).
+// "그냥 찾아줘" 종료 의사는 버튼 없이 채팅으로 직접 입력해도 동작한다
+// (lib/core/decide.ts의 userWantsSearchNow가 발화에서 그대로 추출함).
 "use client";
 
 import { useState, type FormEvent } from "react";
@@ -82,14 +83,6 @@ export function ChatPanel({ messages, onSend, disabled, error }: ChatPanelProps)
             onChange={(e) => setInput(e.target.value)}
             disabled={disabled}
           />
-          <button
-            type="button"
-            onClick={() => onSend("그냥 찾아줘")}
-            disabled={disabled}
-            className="shrink-0 rounded-full border border-violet-200 px-3 py-2 text-xs font-medium text-violet-600 transition hover:bg-violet-50 disabled:opacity-40"
-          >
-            그냥 찾아줘
-          </button>
           <button
             type="submit"
             disabled={disabled || !input.trim()}

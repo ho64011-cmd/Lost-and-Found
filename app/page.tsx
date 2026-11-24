@@ -55,6 +55,8 @@ function emptyState(): CaseState {
 const GREETING: ChatMessage = {
   role: "assistant",
   text: "마지막으로 물건을 확인한 장소가 어디인가요?",
+  reason:
+    "예: 오늘 강남역에서 2호선 지하철을 타고 신촌역에 도착해서 카페를 갔다가 독서실을 갔는데 지갑이 사라졌어.",
 };
 
 type Phase = "collecting" | "loading" | "results";
@@ -228,84 +230,122 @@ export default function Home() {
     setPhase("results");
   }
 
+  const navButtonsDisabled = demoRunning || sending || phase === "loading";
+
   return (
-    <main className="flex min-h-screen flex-col bg-transparent">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-violet-100/70 bg-white/70 px-5 py-3 backdrop-blur-sm">
-        <div className="flex items-center gap-2">
-          <Logo size={26} />
+    <main className="flex min-h-screen bg-transparent">
+      <nav className="hidden w-60 shrink-0 flex-col gap-1 border-r border-violet-100/70 bg-white/70 p-4 md:flex">
+        <div className="mb-4 flex items-center gap-2">
+          <Logo size={24} />
           <span className="text-base font-semibold tracking-tight text-gray-900">Retrace</span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <button
+          onClick={resetAll}
+          disabled={navButtonsDisabled}
+          className="mb-3 w-full rounded-xl bg-violet-600 px-4 py-2.5 text-left text-sm font-medium text-white shadow-soft transition hover:bg-violet-700 disabled:opacity-40"
+        >
+          + 처음으로
+        </button>
+        {scenarios.length > 0 && (
+          <>
+            <p className="px-3 pb-1 text-xs font-medium uppercase tracking-wide text-gray-400">
+              데모 시나리오
+            </p>
+            <div className="flex flex-col gap-0.5">
+              {scenarios.map((s) => (
+                <button
+                  key={s.id}
+                  onClick={() => void handleRunScenario(s)}
+                  disabled={navButtonsDisabled}
+                  className="w-full rounded-xl px-3 py-2 text-left text-sm text-gray-600 transition hover:bg-violet-50 hover:text-violet-700 disabled:opacity-40"
+                >
+                  {s.title}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </nav>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center justify-between gap-3 border-b border-violet-100/70 bg-white/70 px-5 py-3 backdrop-blur-sm md:hidden">
+          <div className="flex items-center gap-2 md:hidden">
+            <Logo size={24} />
+            <span className="text-base font-semibold tracking-tight text-gray-900">Retrace</span>
+          </div>
           <button
             onClick={resetAll}
-            disabled={demoRunning || sending || phase === "loading"}
-            className="rounded-full bg-violet-600 px-4 py-1.5 text-xs font-medium text-white shadow-soft transition hover:bg-violet-700 disabled:opacity-40"
+            disabled={navButtonsDisabled}
+            className="rounded-full bg-violet-600 px-4 py-1.5 text-xs font-medium text-white shadow-soft transition hover:bg-violet-700 disabled:opacity-40 md:hidden"
           >
             처음으로
           </button>
-          {scenarios.length > 0 &&
-            scenarios.map((s) => (
+        </header>
+        {scenarios.length > 0 && (
+          <div className="flex gap-2 overflow-x-auto border-b border-violet-100/70 bg-white/50 px-4 py-2 md:hidden">
+            {scenarios.map((s) => (
               <button
                 key={s.id}
                 onClick={() => void handleRunScenario(s)}
-                disabled={demoRunning || sending}
-                className="rounded-full border border-violet-200 bg-white px-3 py-1.5 text-xs text-gray-600 shadow-sm transition hover:border-violet-300 hover:text-violet-700 disabled:opacity-40"
+                disabled={navButtonsDisabled}
+                className="shrink-0 rounded-full border border-violet-200 bg-white px-3 py-1.5 text-xs text-gray-600 shadow-sm transition hover:border-violet-300 hover:text-violet-700 disabled:opacity-40"
               >
                 {s.title}
               </button>
             ))}
-        </div>
-      </header>
-      <p className="border-b border-violet-100/70 bg-white/50 px-5 py-1.5 text-[11px] text-gray-400">
-        대화 내용은 저장되지 않으며, 알림을 켠 경우 검색 조건과 이메일 주소만 14일간 보관됩니다.
-      </p>
-
-      {phase === "collecting" && (
-        <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 p-4 md:flex-row md:p-6">
-          <section className="flex min-h-[60vh] flex-1 flex-col overflow-hidden rounded-3xl bg-white shadow-card">
-            <ChatPanel
-              messages={messages}
-              onSend={(m) => void handleSend(m)}
-              disabled={sending || demoRunning}
-              error={chatError}
-            />
-          </section>
-          <details className="rounded-2xl bg-white p-2 shadow-card md:hidden" open={false}>
-            <summary className="cursor-pointer px-2 py-2 text-sm font-medium text-gray-500">
-              타임라인 보기
-            </summary>
-            <div className="p-2">
-              <Timeline places={caseState.places} route={caseState.route} />
-            </div>
-          </details>
-          <aside className="hidden w-80 shrink-0 rounded-3xl bg-white p-4 shadow-card md:block">
-            <Timeline places={caseState.places} route={caseState.route} />
-          </aside>
-        </div>
-      )}
-
-      {phase === "loading" && (
-        <div className="flex flex-1 items-center justify-center p-8">
-          <div className="flex items-center gap-3 rounded-full bg-white px-6 py-3 shadow-card">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-violet-500" />
-            <p className="text-sm text-gray-500">탐색 계획을 준비하고 있어요...</p>
           </div>
-        </div>
-      )}
+        )}
+        <p className="border-b border-violet-100/70 bg-white/50 px-5 py-1.5 text-[11px] text-gray-400">
+          대화 내용은 저장되지 않으며, 알림을 켠 경우 검색 조건과 이메일 주소만 14일간 보관됩니다.
+        </p>
 
-      {phase === "results" && (
-        <div className="mx-auto w-full max-w-3xl flex-1 p-4 md:p-6">
-          <ResultsScreen
-            candidates={candidates}
-            channelStatus={channelStatus}
-            manualPlaceCount={manualPlaceCount}
-            guideScripts={guideScripts}
-            autoError={autoError}
-            manualError={manualError}
-            watchQuery={watchQuery}
-          />
-        </div>
-      )}
+        {phase === "collecting" && (
+          <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 p-4 md:flex-row md:p-6">
+            <section className="flex min-h-[60vh] flex-1 flex-col overflow-hidden rounded-3xl bg-white shadow-card">
+              <ChatPanel
+                messages={messages}
+                onSend={(m) => void handleSend(m)}
+                disabled={sending || demoRunning}
+                error={chatError}
+              />
+            </section>
+            <details className="rounded-2xl bg-white p-2 shadow-card md:hidden" open={false}>
+              <summary className="cursor-pointer px-2 py-2 text-sm font-medium text-gray-500">
+                타임라인 보기
+              </summary>
+              <div className="p-2">
+                <Timeline places={caseState.places} route={caseState.route} />
+              </div>
+            </details>
+            <aside className="hidden w-80 shrink-0 rounded-3xl bg-white p-4 shadow-card md:block">
+              <Timeline places={caseState.places} route={caseState.route} />
+            </aside>
+          </div>
+        )}
+
+        {phase === "loading" && (
+          <div className="flex flex-1 items-center justify-center p-8">
+            <div className="flex items-center gap-3 rounded-full bg-white px-6 py-3 shadow-card">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-violet-500" />
+              <p className="text-sm text-gray-500">탐색 계획을 준비하고 있어요...</p>
+            </div>
+          </div>
+        )}
+
+        {phase === "results" && (
+          <div className="mx-auto w-full max-w-3xl flex-1 p-4 md:p-6">
+            <ResultsScreen
+              candidates={candidates}
+              channelStatus={channelStatus}
+              manualPlaceCount={manualPlaceCount}
+              guideScripts={guideScripts}
+              autoError={autoError}
+              manualError={manualError}
+              watchQuery={watchQuery}
+            />
+          </div>
+        )}
+      </div>
     </main>
   );
 }
