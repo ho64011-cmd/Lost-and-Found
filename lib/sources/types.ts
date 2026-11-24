@@ -8,6 +8,10 @@ export interface SearchQuery {
   category?: string;
   color?: string;
   regionCode?: string;
+  // 사용자가 언급한 장소 라벨(예: "강남역", "신당지구대"). 지역명이 대화에서
+  // region이 아니라 장소 가설로만 추출되는 경우가 많아, 어댑터가 지역 필터
+  // 후보를 만들 때 regionCode와 함께 참고한다. 확률(weight) 내림차순.
+  placeLabels?: string[];
   // TODO: verify with guide - 실제 요청 파라미터명(START_YMD, END_YMD, COL_CD,
   // FD_LCT_CD 등)은 §6.1에서 확인 중. 확정 전까지는 이 추상 필드만 사용한다.
 }
@@ -31,11 +35,13 @@ export interface LostItemSource {
  * 조건을 비워 넓게 조회한다").
  */
 export function buildSearchQuery(state: CaseState): SearchQuery {
+  const placeLabels = [...state.places].sort((a, b) => b.weight - a.weight).map((p) => p.label);
   return {
     dateFrom: state.lostDate?.from,
     dateTo: state.lostDate?.to,
     category: state.item.category,
     color: state.item.color,
     regionCode: state.region,
+    placeLabels,
   };
 }

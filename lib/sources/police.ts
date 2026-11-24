@@ -22,8 +22,17 @@
 //     가까워서 사용자가 말한 지역명 그대로("강남역", "서울 강남구")는 공식
 //     경찰서/지구대 명칭과 글자가 달라 0건이 나오기 쉽다(예: "강남역"은 0건,
 //     "강남"은 "서울강남경찰서"로 매칭됨). 그래서 지역 문자열에서 조사/접미사를
-//     뗀 "핵심 키워드"까지 순서대로 시도하고, 전부 0건이면 지역 조건 없이
-//     넓게 재조회한다(§4 F6 "모를 때는 조건을 비워 넓게 조회한다").
+//     뗀 "핵심 키워드"까지 순서대로 시도한다.
+//   - 지역명이 F1 추출 단계에서 region이 아니라 장소 가설(Place.label)로만
+//     잡히는 경우가 실제로 많다(예: "강남역에서 탔었어요"는 place만 잡히고
+//     region은 비어 있음). 그래서 regionCode뿐 아니라 placeLabels(확률 높은
+//     순)도 함께 DEP_PLACE 후보로 시도한다.
+//   - 사용자가 지역/장소를 언급했는데 그 후보들이 전부 0건이면, 지역 조건을
+//     버리고 전국 결과로 바꿔치기하지 않는다 — 엉뚱하게 먼 지역 결과가 마치
+//     일치하는 것처럼 보이기 때문이다(실사용 중 발견: "강남역"이라고 했는데
+//     울산 방어진파출소 결과가 나오는 문제). 언급된 지역/장소가 아예 없을
+//     때만 조건 없이 넓게 조회한다(§4 F6 "모를 때는 조건을 비워 넓게
+//     조회한다" — 아는 지역은 존중하고, 모를 때만 넓힌다).
 import { XMLParser } from "fast-xml-parser";
 import type { LostItemRecord } from "@/lib/types";
 import type { LostItemSource, SearchQuery, SourceResult } from "@/lib/sources/types";
@@ -60,6 +69,65 @@ export function buildRegionCandidates(region: string): string[] {
   const candidates = [trimmed];
   if (core && core !== trimmed) candidates.push(core);
   return candidates;
+}
+
+/** API 호출 횟수를 제한하기 위한 지역/장소 후보 상한. */
+const MAX_LOCATION_ATTEMPTS = 5;
+
+function lastTokenOf(value: string): string {
+  const tokens = value.trim().split(/\s+/).filter(Boolean);
+  return tokens[tokens.length - 1] ?? value.trim();
+}
+
+/**
+ * "강남역"/"신당동"처럼 행정구역·역 접미사로 끝나 구체적인 지역명으로 보이는지
+ * 판단한다. "카페"/"버스"/"지하철" 같은 일반 장소 종류 단어는 이 접미사로
+ * 끝나지 않으므로 false가 된다 — 이 구분이 중요한 이유는 아래 search()에서
+ * "진짜 지역을 말했는데 못 찾음(좁은 결과 유지)"과 "그냥 일반 장소라 지역
+ * 정보가 없음(넓게 조회)"을 가르는 데 쓰이기 때문이다.
+ */
+function looksLikeSpecificLocation(value: string): boolean {
+  const token = lastTokenOf(value);
+  return REGION_SUFFIXES.some((suf) => token.length > suf.length && token.endsWith(suf));
+}
+
+export interface LocationCandidates {
+  /** DEP_PLACE로 순서대로 시도해볼 후보. */
+  candidates: string[];
+  /**
+   * region이거나 장소 라벨이 구체적인 지역명으로 보이는 경우 true. true인데
+   * candidates가 전부 0건이면, 전국 결과로 조용히 바꿔치기하지 않고 그 지역
+   * 근처에는 없다고 본다(먼 지역 결과 오염 방지). false면(일반 장소 종류뿐이라
+   * 지역 신호가 없으면) 평소처럼 조건 없이 넓게 조회한다.
+   */
+  hasSpecificLocation: boolean;
+}
+
+/**
+ * query.regionCode와 query.placeLabels(확률 높은 순)를 합쳐 DEP_PLACE로
+ * 시도해볼 후보 목록을 만든다. regionCode가 가장 구체적인 신호이므로
+ * 먼저 오고, 그다음 장소 라벨 순이다. 중복은 제거한다.
+ */
+export function buildLocationCandidates(
+  query: Pick<SearchQuery, "regionCode" | "placeLabels">,
+): LocationCandidates {
+  const raw: string[] = [];
+  if (query.regionCode) raw.push(query.regionCode);
+  if (query.placeLabels) raw.push(...query.placeLabels);
+
+  let hasSpecificLocation = Boolean(query.regionCode);
+  const candidates: string[] = [];
+  const seen = new Set<string>();
+  for (const value of raw) {
+    if (looksLikeSpecificLocation(value)) hasSpecificLocation = true;
+    for (const candidate of buildRegionCandidates(value)) {
+      if (!seen.has(candidate)) {
+        seen.add(candidate);
+        candidates.push(candidate);
+      }
+    }
+  }
+  return { candidates: candidates.slice(0, MAX_LOCATION_ATTEMPTS), hasSpecificLocation };
 }
 
 interface LosfundItem {
@@ -186,16 +254,29 @@ export const policeSource: LostItemSource = {
     }
     const serviceKey = normalizeServiceKey(rawServiceKey);
 
-    const regionCandidates = query.regionCode ? buildRegionCandidates(query.regionCode) : [];
+    const { candidates, hasSpecificLocation } = buildLocationCandidates(query);
+    if (candidates.length === 0) {
+      return fetchPage(serviceKey, query.category, undefined);
+    }
 
-    for (const candidate of regionCandidates) {
+    let lastResult: SourceResult | undefined;
+    for (const candidate of candidates) {
       const result = await fetchPage(serviceKey, query.category, candidate);
       if (result.status === "failed") return result;
       if (result.records.length > 0) return result;
+      lastResult = result;
     }
 
-    // 지역 후보가 전부 0건이었거나(또는 지역 정보가 아예 없으면) 지역 조건
-    // 없이 넓게 재조회한다.
+    if (hasSpecificLocation) {
+      // 구체적인 지역/역을 말했는데 그 근처에서는 찾지 못한 경우다. 지역
+      // 조건을 버리고 전국 결과로 바꿔치기하지 않고, 그대로 반환한다(위 파일
+      // 상단 주석 참고 - 멀리 떨어진 결과가 마치 일치하는 것처럼 보이는
+      // 문제 방지). UI는 이 빈 결과를 "직접 문의 필요" 탭으로 안내한다.
+      return lastResult!;
+    }
+
+    // 일반 장소 종류(카페/버스 등)뿐이고 구체적 지역 신호는 없었으므로,
+    // 평소처럼 조건 없이 넓게 재조회한다(§4 F6 "모를 때는 비워 넓게 조회").
     return fetchPage(serviceKey, query.category, undefined);
   },
 };
