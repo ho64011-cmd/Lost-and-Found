@@ -6,6 +6,7 @@ import { buildSearchQuery, type SearchQuery } from "@/lib/sources/types";
 import { ChatPanel, type ChatMessage } from "@/components/ChatPanel";
 import { Timeline } from "@/components/Timeline";
 import { ResultsScreen, type CandidateView, type GuideScriptView } from "@/components/ResultsScreen";
+import { Logo } from "@/components/Logo";
 
 type ChannelStatus = "ok" | "failed" | "empty";
 
@@ -228,41 +229,40 @@ export default function Home() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col bg-white">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-2 text-xs text-gray-500">
-        <span>
-          <span className="font-medium text-gray-700">되짚어 찾기</span> — 대화 내용은 저장되지
-          않으며, 알림을 켠 경우 검색 조건과 이메일 주소만 14일간 보관됩니다.
-        </span>
-        <div className="flex flex-wrap items-center gap-1">
+    <main className="flex min-h-screen flex-col bg-transparent">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-violet-100/70 bg-white/70 px-5 py-3 backdrop-blur-sm">
+        <div className="flex items-center gap-2">
+          <Logo size={26} />
+          <span className="text-base font-semibold tracking-tight text-gray-900">Retrace</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={resetAll}
             disabled={demoRunning || sending || phase === "loading"}
-            className="rounded-full border border-gray-300 px-2 py-1 font-medium text-gray-700 disabled:opacity-40"
+            className="rounded-full bg-violet-600 px-4 py-1.5 text-xs font-medium text-white shadow-soft transition hover:bg-violet-700 disabled:opacity-40"
           >
             처음으로
           </button>
-          {scenarios.length > 0 && (
-            <>
-              <span className="text-gray-400">데모 시나리오:</span>
-              {scenarios.map((s) => (
-                <button
-                  key={s.id}
-                  onClick={() => void handleRunScenario(s)}
-                  disabled={demoRunning || sending}
-                  className="rounded-full border border-gray-300 px-2 py-1 text-gray-600 disabled:opacity-40"
-                >
-                  {s.title}
-                </button>
-              ))}
-            </>
-          )}
+          {scenarios.length > 0 &&
+            scenarios.map((s) => (
+              <button
+                key={s.id}
+                onClick={() => void handleRunScenario(s)}
+                disabled={demoRunning || sending}
+                className="rounded-full border border-violet-200 bg-white px-3 py-1.5 text-xs text-gray-600 shadow-sm transition hover:border-violet-300 hover:text-violet-700 disabled:opacity-40"
+              >
+                {s.title}
+              </button>
+            ))}
         </div>
       </header>
+      <p className="border-b border-violet-100/70 bg-white/50 px-5 py-1.5 text-[11px] text-gray-400">
+        대화 내용은 저장되지 않으며, 알림을 켠 경우 검색 조건과 이메일 주소만 14일간 보관됩니다.
+      </p>
 
       {phase === "collecting" && (
-        <div className="flex flex-1 flex-col md:flex-row">
-          <section className="flex min-h-[60vh] flex-1 flex-col border-b border-gray-200 md:border-b-0 md:border-r">
+        <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 p-4 md:flex-row md:p-6">
+          <section className="flex min-h-[60vh] flex-1 flex-col overflow-hidden rounded-3xl bg-white shadow-card">
             <ChatPanel
               messages={messages}
               onSend={(m) => void handleSend(m)}
@@ -270,15 +270,15 @@ export default function Home() {
               error={chatError}
             />
           </section>
-          <details className="md:hidden" open={false}>
-            <summary className="cursor-pointer px-4 py-2 text-sm text-gray-500">
+          <details className="rounded-2xl bg-white p-2 shadow-card md:hidden" open={false}>
+            <summary className="cursor-pointer px-2 py-2 text-sm font-medium text-gray-500">
               타임라인 보기
             </summary>
-            <div className="p-4">
+            <div className="p-2">
               <Timeline places={caseState.places} route={caseState.route} />
             </div>
           </details>
-          <aside className="hidden w-80 shrink-0 p-4 md:block">
+          <aside className="hidden w-80 shrink-0 rounded-3xl bg-white p-4 shadow-card md:block">
             <Timeline places={caseState.places} route={caseState.route} />
           </aside>
         </div>
@@ -286,20 +286,25 @@ export default function Home() {
 
       {phase === "loading" && (
         <div className="flex flex-1 items-center justify-center p-8">
-          <p className="text-sm text-gray-500">탐색 계획을 준비하고 있어요...</p>
+          <div className="flex items-center gap-3 rounded-full bg-white px-6 py-3 shadow-card">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-violet-500" />
+            <p className="text-sm text-gray-500">탐색 계획을 준비하고 있어요...</p>
+          </div>
         </div>
       )}
 
       {phase === "results" && (
-        <ResultsScreen
-          candidates={candidates}
-          channelStatus={channelStatus}
-          manualPlaceCount={manualPlaceCount}
-          guideScripts={guideScripts}
-          autoError={autoError}
-          manualError={manualError}
-          watchQuery={watchQuery}
-        />
+        <div className="mx-auto w-full max-w-3xl flex-1 p-4 md:p-6">
+          <ResultsScreen
+            candidates={candidates}
+            channelStatus={channelStatus}
+            manualPlaceCount={manualPlaceCount}
+            guideScripts={guideScripts}
+            autoError={autoError}
+            manualError={manualError}
+            watchQuery={watchQuery}
+          />
+        </div>
       )}
     </main>
   );

@@ -52,6 +52,17 @@ function copyToClipboard(text: string) {
   }
 }
 
+function CopyButton({ text }: { text: string }) {
+  return (
+    <button
+      className="mt-2 rounded-full border border-violet-200 px-3 py-1 text-xs text-violet-600 transition hover:bg-violet-50"
+      onClick={() => copyToClipboard(text)}
+    >
+      복사
+    </button>
+  );
+}
+
 function NotifyCard({ watchQuery }: { watchQuery: SearchQuery }) {
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "done" | "error">("idle");
@@ -84,13 +95,13 @@ function NotifyCard({ watchQuery }: { watchQuery: SearchQuery }) {
   }
 
   return (
-    <div className="m-4 rounded-xl border border-gray-200 p-4">
-      <p className="font-medium">새 습득물이 올라오면 알려 드릴까요?</p>
+    <div className="mt-5 rounded-3xl bg-white p-5 shadow-card">
+      <p className="font-medium text-gray-900">새 습득물이 올라오면 알려 드릴까요?</p>
       <p className="mt-1 text-xs text-gray-500">
         이메일 주소와 검색 조건만 14일간 저장되며, 대화 내용은 저장되지 않습니다.
       </p>
       {status === "done" ? (
-        <p className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-700">{message}</p>
+        <p className="mt-3 rounded-2xl bg-violet-50 p-3 text-sm text-violet-700">{message}</p>
       ) : (
         <form onSubmit={handleSubmit} className="mt-3 flex gap-2">
           <input
@@ -99,12 +110,12 @@ function NotifyCard({ watchQuery }: { watchQuery: SearchQuery }) {
             placeholder="이메일 주소"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="flex-1 rounded-full border border-gray-300 px-3 py-2 text-sm focus:border-blue-400 focus:outline-none"
+            className="flex-1 rounded-full border border-violet-100 px-4 py-2 text-sm focus:border-violet-300 focus:outline-none"
           />
           <button
             type="submit"
             disabled={status === "sending"}
-            className="rounded-full bg-blue-500 px-4 py-2 text-sm text-white disabled:opacity-40"
+            className="rounded-full bg-violet-600 px-4 py-2 text-sm font-medium text-white shadow-soft transition hover:bg-violet-700 disabled:opacity-40"
           >
             알림 받기
           </button>
@@ -128,18 +139,18 @@ export function ResultsScreen({
 
   return (
     <div>
-      <div className="flex border-b border-gray-200">
+      <div className="flex gap-1 rounded-full bg-white p-1 shadow-card">
         <button
-          className={`flex-1 py-3 text-sm font-medium ${
-            tab === "auto" ? "border-b-2 border-blue-500 text-blue-600" : "text-gray-500"
+          className={`flex-1 rounded-full py-2.5 text-sm font-medium transition ${
+            tab === "auto" ? "bg-violet-600 text-white shadow-soft" : "text-gray-500 hover:text-violet-600"
           }`}
           onClick={() => setTab("auto")}
         >
           자동 탐색 결과 ({candidates.length})
         </button>
         <button
-          className={`flex-1 py-3 text-sm font-medium ${
-            tab === "manual" ? "border-b-2 border-blue-500 text-blue-600" : "text-gray-500"
+          className={`flex-1 rounded-full py-2.5 text-sm font-medium transition ${
+            tab === "manual" ? "bg-violet-600 text-white shadow-soft" : "text-gray-500 hover:text-violet-600"
           }`}
           onClick={() => setTab("manual")}
         >
@@ -148,15 +159,15 @@ export function ResultsScreen({
       </div>
 
       {tab === "auto" && (
-        <div className="space-y-3 p-4">
+        <div className="mt-4 space-y-3">
           {Object.keys(channelStatus).length > 0 && (
             <div className="flex flex-wrap gap-2 text-xs">
               {Object.entries(channelStatus).map(([channel, status]) => (
                 <span
                   key={channel}
-                  className={`rounded-full px-2 py-1 ${
+                  className={`rounded-full px-2.5 py-1 ${
                     status === "ok"
-                      ? "bg-green-50 text-green-700"
+                      ? "bg-emerald-50 text-emerald-700"
                       : status === "empty"
                         ? "bg-gray-100 text-gray-500"
                         : "bg-red-50 text-red-600"
@@ -168,26 +179,28 @@ export function ResultsScreen({
             </div>
           )}
 
-          {autoError && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{autoError}</p>}
+          {autoError && (
+            <p className="rounded-2xl bg-red-50 p-3 text-sm text-red-600 shadow-sm">{autoError}</p>
+          )}
 
           {candidates.length === 0 && !autoError && (
-            <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-500">
+            <p className="rounded-2xl bg-white p-4 text-sm text-gray-500 shadow-card">
               조건에 맞는 후보를 찾지 못했어요. &quot;직접 문의 필요&quot; 탭에서 안내를 확인해
               주세요.
             </p>
           )}
 
           {candidates.map((c) => (
-            <div key={c.record.sourceId} className="rounded-xl border border-gray-200 p-4">
+            <div key={c.record.sourceId} className="rounded-3xl bg-white p-4 shadow-card">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="font-medium">{c.record.name}</p>
+                  <p className="font-medium text-gray-900">{c.record.name}</p>
                   <p className="text-xs text-gray-500">
                     {c.record.category}
                     {c.record.color && ` · ${c.record.color}`}
                   </p>
                 </div>
-                <span className="shrink-0 rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-600">
+                <span className="shrink-0 rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700">
                   {Math.round(c.score * 100)}점
                 </span>
               </div>
@@ -196,44 +209,34 @@ export function ResultsScreen({
                 {c.record.foundDate && `습득일 ${c.record.foundDate}`}
                 {c.record.storagePlace && ` · 보관처 ${c.record.storagePlace}`}
               </p>
-              <button
-                className="mt-2 rounded-full border border-gray-300 px-3 py-1 text-xs text-gray-600"
-                onClick={() =>
-                  copyToClipboard(
-                    `${c.record.name} / ${c.record.storagePlace ?? ""} / 습득일 ${c.record.foundDate ?? ""}`,
-                  )
-                }
-              >
-                복사
-              </button>
+              <CopyButton
+                text={`${c.record.name} / ${c.record.storagePlace ?? ""} / 습득일 ${c.record.foundDate ?? ""}`}
+              />
             </div>
           ))}
         </div>
       )}
 
       {tab === "manual" && (
-        <div className="space-y-3 p-4">
-          {manualError && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{manualError}</p>}
+        <div className="mt-4 space-y-3">
+          {manualError && (
+            <p className="rounded-2xl bg-red-50 p-3 text-sm text-red-600 shadow-sm">{manualError}</p>
+          )}
           {guideScripts.length === 0 && !manualError && (
-            <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-500">
+            <p className="rounded-2xl bg-white p-4 text-sm text-gray-500 shadow-card">
               직접 문의가 필요한 장소가 없어요.
             </p>
           )}
           {guideScripts.map((g) => (
-            <div key={g.placeLabel} className="rounded-xl border border-gray-200 p-4">
-              <p className="font-medium">{g.placeLabel}</p>
+            <div key={g.placeLabel} className="rounded-3xl bg-white p-4 shadow-card">
+              <p className="font-medium text-gray-900">{g.placeLabel}</p>
               <p className="mt-2 whitespace-pre-wrap text-sm text-gray-700">{g.script}</p>
               <ul className="mt-2 list-inside list-disc text-xs text-gray-500">
                 {g.checklist.map((item, i) => (
                   <li key={i}>{item}</li>
                 ))}
               </ul>
-              <button
-                className="mt-2 rounded-full border border-gray-300 px-3 py-1 text-xs text-gray-600"
-                onClick={() => copyToClipboard(g.script)}
-              >
-                복사
-              </button>
+              <CopyButton text={g.script} />
             </div>
           ))}
         </div>

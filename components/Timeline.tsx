@@ -34,35 +34,36 @@ export function Timeline({ places, route }: { places: Place[]; route: string[] }
 
   return (
     <div className="space-y-4">
+      <p className="text-xs font-medium uppercase tracking-wide text-violet-400">타임라인</p>
       {routePlaces.length >= 2 && (
-        <div className="flex flex-wrap items-center gap-1 text-sm text-gray-600">
+        <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-violet-50/70 px-3 py-2 text-sm text-gray-600">
           {routePlaces.map((p, i) => (
-            <span key={p.id} className="flex items-center gap-1">
+            <span key={p.id} className="flex items-center gap-1.5">
               <span>
                 {KIND_ICON[p.kind] ?? "📍"} {p.label}
               </span>
-              {i < routePlaces.length - 1 && <span className="text-gray-300">→</span>}
+              {i < routePlaces.length - 1 && <span className="text-violet-300">→</span>}
             </span>
           ))}
         </div>
       )}
-      <ul className="space-y-2">
+      <ul className="space-y-2.5">
         {sorted.map((p) => (
           <li
             key={p.id}
-            className={`rounded-lg border p-3 ${
-              p.confidence === "low" ? "border-dashed border-gray-300" : "border-gray-200"
+            className={`rounded-2xl border bg-white p-3 shadow-sm ${
+              p.confidence === "low" ? "border-dashed border-violet-200" : "border-violet-100"
             }`}
           >
             <div className="flex items-center justify-between text-sm">
               <span>
                 {KIND_ICON[p.kind] ?? "📍"} {p.label}
               </span>
-              <span className="text-gray-500">{Math.round(p.weight * 100)}%</span>
+              <span className="font-medium text-violet-600">{Math.round(p.weight * 100)}%</span>
             </div>
-            <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-gray-100">
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-violet-50">
               <div
-                className="h-full rounded-full bg-blue-500 transition-all duration-300"
+                className="h-full rounded-full bg-gradient-to-r from-violet-400 to-violet-600 transition-all duration-300"
                 style={{ width: `${Math.round(p.weight * 100)}%` }}
               />
             </div>

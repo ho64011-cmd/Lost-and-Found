@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { Inter } from "next/font/google";
 import "./globals.css";
 
+const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
+
 export const metadata: Metadata = {
-  title: "되짚어 찾기",
-  description: "기억 복원형 분실물 탐색 에이전트",
+  title: "Retrace",
+  description: "기억 복원형 분실물 탐색 에이전트 — Retrace",
 };
 
 export default function RootLayout({
@@ -11,7 +14,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="ko">
-      <body>{children}</body>
+      <body className={`${inter.variable} font-sans`}>{children}</body>
     </html>
   );
 }
