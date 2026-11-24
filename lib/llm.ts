@@ -17,7 +17,9 @@ import {
   type GuideResultLLM,
 } from "@/lib/schema";
 
-const DEFAULT_MODEL = "claude-haiku-4-5-20251001";
+// Haiku 5.5: 동급 Haiku 4.5 대비 토큰당 약 10배 저렴하고, 캐싱 최소 임계값도
+// 512토큰(Haiku 4.5는 4096토큰)이라 아래 프롬프트 캐싱이 실제로 적용된다.
+const DEFAULT_MODEL = "claude-haiku-5-5";
 
 function getModel(): string {
   return process.env.LLM_MODEL ?? DEFAULT_MODEL;
@@ -61,13 +63,16 @@ async function callOnce<T>(input: StructuredCallInput<T>): Promise<T> {
   const response = await anthropic.messages.create({
     model: getModel(),
     max_tokens: input.maxTokens ?? 1024,
-    system: input.system,
+    // 프롬프트 캐싱: system 프롬프트와 도구 스키마는 호출마다 동일한 정적 텍스트이므로
+    // cache_control을 걸어 반복 호출 시 입력 토큰 비용을 1/10로 줄인다(5분 TTL).
+    system: [{ type: "text", text: input.system, cache_control: { type: "ephemeral" } }],
     messages: [{ role: "user", content: input.userMessage }],
     tools: [
       {
         name: input.toolName,
         description: input.toolDescription,
         input_schema: jsonSchema as Anthropic.Tool["input_schema"],
+        cache_control: { type: "ephemeral" },
       },
     ],
     tool_choice: { type: "tool", name: input.toolName },
