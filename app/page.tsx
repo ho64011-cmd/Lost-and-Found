@@ -133,7 +133,7 @@ export default function Home() {
     }
   }
 
-  async function handleRunScenario(scenario: DemoScenario) {
+  function resetAll() {
     updateCaseState(emptyState());
     setMessages([GREETING]);
     setPhase("collecting");
@@ -144,6 +144,11 @@ export default function Home() {
     setAutoError(null);
     setManualError(null);
     setManualPlaceCount(0);
+    setWatchQuery({});
+  }
+
+  async function handleRunScenario(scenario: DemoScenario) {
+    resetAll();
     setDemoRunning(true);
 
     try {
@@ -229,21 +234,30 @@ export default function Home() {
           <span className="font-medium text-gray-700">되짚어 찾기</span> — 대화 내용은 저장되지
           않으며, 알림을 켠 경우 검색 조건과 이메일 주소만 14일간 보관됩니다.
         </span>
-        {scenarios.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1">
-            <span className="text-gray-400">데모 시나리오:</span>
-            {scenarios.map((s) => (
-              <button
-                key={s.id}
-                onClick={() => void handleRunScenario(s)}
-                disabled={demoRunning || sending}
-                className="rounded-full border border-gray-300 px-2 py-1 text-gray-600 disabled:opacity-40"
-              >
-                {s.title}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-1">
+          <button
+            onClick={resetAll}
+            disabled={demoRunning || sending || phase === "loading"}
+            className="rounded-full border border-gray-300 px-2 py-1 font-medium text-gray-700 disabled:opacity-40"
+          >
+            처음으로
+          </button>
+          {scenarios.length > 0 && (
+            <>
+              <span className="text-gray-400">데모 시나리오:</span>
+              {scenarios.map((s) => (
+                <button
+                  key={s.id}
+                  onClick={() => void handleRunScenario(s)}
+                  disabled={demoRunning || sending}
+                  className="rounded-full border border-gray-300 px-2 py-1 text-gray-600 disabled:opacity-40"
+                >
+                  {s.title}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
       </header>
 
       {phase === "collecting" && (
