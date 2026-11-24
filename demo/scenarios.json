@@ -4,13 +4,13 @@
     "title": "지갑 - 카페/지하철",
     "script": [
       "카페였던 것 같기도 하고 지하철이었던 것 같아요.",
-      "카페에서 나와서 지하철을 탔어요.",
       "검은색 루이비통 카드지갑이었어요.",
+      "지하철 6호선 타고 가다가 신당역에서 내렸어요. 지하철 타기 전엔 카페에 있었어요.",
       "그냥 찾아줘"
     ],
     "expectedItem": { "category": "지갑", "color": "블랙", "brand": "루이비통" },
     "targetSourceId": "F2026112200001817",
-    "verifiedAt": "2026-11-23",
+    "verifiedAt": "2026-11-24",
     "snapshot": {
       "sourceId": "F2026112200001817",
       "channel": "police_found_item",

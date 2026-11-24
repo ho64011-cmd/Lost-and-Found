@@ -29,7 +29,7 @@ describe("buildLocationCandidates", () => {
     expect(buildLocationCandidates({})).toEqual({ candidates: [], hasSpecificLocation: false });
   });
 
-  it("regionCode는 항상 '구체적 지역'으로 취급한다 (실패해도 전국으로 넓히지 않음)", () => {
+  it("regionCode가 구체적인 지역명으로 보이면(실패해도 전국으로 넓히지 않음)", () => {
     const result = buildLocationCandidates({ regionCode: "강남역" });
     expect(result.candidates).toEqual(["강남역", "강남"]);
     expect(result.hasSpecificLocation).toBe(true);
@@ -47,8 +47,21 @@ describe("buildLocationCandidates", () => {
     expect(result.hasSpecificLocation).toBe(true);
   });
 
-  it("regionCode와 placeLabels의 후보를 합치고 중복을 제거한다", () => {
-    const result = buildLocationCandidates({ regionCode: "강남", placeLabels: ["강남역"] });
-    expect(result.candidates).toEqual(["강남", "강남역"]);
+  it("구체적인 장소 라벨을 광역 regionCode보다 먼저 시도한다 (회귀 방지)", () => {
+    // 실사용 중 발견: region에 "서울"처럼 너무 넓은 값만 채워지고, 더 구체적인
+    // 역 이름은 placeLabels에만 있는 경우가 있다. region을 무조건 먼저
+    // 시도하면 "서울"이 들어간 아무 경찰서(예: 서울송파경찰서)가 먼저
+    // 걸려버려 더 정확한 역 후보를 아예 시도하지 못한다.
+    const result = buildLocationCandidates({
+      regionCode: "서울",
+      placeLabels: ["카페", "신당역"],
+    });
+    expect(result.candidates).toEqual(["신당역", "신당", "서울", "카페"]);
+    expect(result.hasSpecificLocation).toBe(true);
+  });
+
+  it("regionCode와 placeLabels의 후보를 합치고 중복을 제거한다 (둘 다 구체적이면 regionCode가 먼저)", () => {
+    const result = buildLocationCandidates({ regionCode: "강남역", placeLabels: ["강남역"] });
+    expect(result.candidates).toEqual(["강남역", "강남"]);
   });
 });

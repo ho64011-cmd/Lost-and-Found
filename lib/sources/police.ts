@@ -61,8 +61,12 @@ export interface LocationCandidates {
 
 /**
  * query.regionCode와 query.placeLabels(확률 높은 순)를 합쳐 DEP_PLACE로
- * 시도해볼 후보 목록을 만든다. regionCode가 가장 구체적인 신호이므로
- * 먼저 오고, 그다음 장소 라벨 순이다. 중복은 제거한다.
+ * 시도해볼 후보 목록을 만든다. 구체적인 지역명으로 보이는 값("신당역" 등)을
+ * 먼저 시도하고, "서울"처럼 너무 넓은 값은 뒤로 미룬다 — regionCode를
+ * 무조건 먼저 시도하면, LLM이 region에 광역 지명(예: "서울")만 채우고 더
+ * 구체적인 역 이름은 placeLabels에만 있는 경우 그 넓은 값이 먼저 결과를
+ * 찾아버려(예: "서울송파경찰서" 등 "서울"이 들어간 아무 경찰서) 더 정확한
+ * 후보를 아예 시도하지 못하게 된다(실사용 중 발견). 중복은 제거한다.
  */
 export function buildLocationCandidates(
   query: Pick<SearchQuery, "regionCode" | "placeLabels">,
@@ -71,11 +75,16 @@ export function buildLocationCandidates(
   if (query.regionCode) raw.push(query.regionCode);
   if (query.placeLabels) raw.push(...query.placeLabels);
 
-  let hasSpecificLocation = Boolean(query.regionCode);
+  const hasSpecificLocation = raw.some(looksLikeSpecificLocation);
+
+  const ordered = raw
+    .map((value, index) => ({ value, index, specific: looksLikeSpecificLocation(value) }))
+    .sort((a, b) => Number(b.specific) - Number(a.specific) || a.index - b.index)
+    .map((r) => r.value);
+
   const candidates: string[] = [];
   const seen = new Set<string>();
-  for (const value of raw) {
-    if (looksLikeSpecificLocation(value)) hasSpecificLocation = true;
+  for (const value of ordered) {
     for (const candidate of buildRegionCandidates(value)) {
       if (!seen.has(candidate)) {
         seen.add(candidate);
