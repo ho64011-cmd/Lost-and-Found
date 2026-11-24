@@ -12,6 +12,7 @@ const KIND_ICON: Record<string, string> = {
   subway_station: "🚉",
   subway_car: "🚇",
   bus: "🚌",
+  taxi: "🚕",
   airport: "✈️",
   street: "🛣️",
   public_facility: "🏛️",

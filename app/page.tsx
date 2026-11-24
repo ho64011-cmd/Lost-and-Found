@@ -244,7 +244,7 @@ export default function Home() {
           disabled={navButtonsDisabled}
           className="mb-3 w-full rounded-xl bg-violet-600 px-4 py-2.5 text-left text-sm font-medium text-white shadow-soft transition hover:bg-violet-700 disabled:opacity-40"
         >
-          + 처음으로
+          처음으로
         </button>
         {scenarios.length > 0 && (
           <>

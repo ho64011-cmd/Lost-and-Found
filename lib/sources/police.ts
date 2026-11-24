@@ -36,60 +36,16 @@
 import { XMLParser } from "fast-xml-parser";
 import type { LostItemRecord } from "@/lib/types";
 import type { LostItemSource, SearchQuery, SourceResult } from "@/lib/sources/types";
+import { buildRegionCandidates, looksLikeSpecificLocation } from "@/lib/location";
+
+export { buildRegionCandidates } from "@/lib/location";
 
 const CHANNEL = "police_found_item";
 const BASE_URL = "http://apis.data.go.kr/1320000/LosfundInfoInqireService";
 const REQUEST_TIMEOUT_MS = 8000;
 
-// 지역명 뒤에 흔히 붙는 행정구역/역 접미사. "강남역" -> "강남", "서울 강남구"의
-// 마지막 토큰 "강남구" -> "강남" 처럼, 공식 경찰서/지구대 명칭에 더 가까운
-// 핵심 키워드를 뽑아내기 위해 사용한다.
-const REGION_SUFFIXES = ["역", "구", "시", "읍", "면", "동", "리", "로"];
-
-/**
- * 사용자가 말한 지역 문자열에서 DEP_PLACE로 시도해볼 후보를 순서대로
- * 만든다: ① 원문 그대로, ② (여러 단어면) 마지막 단어에서 흔한 접미사를 뗀
- * 핵심 키워드. 최대 2개까지만 만들어 API 호출 횟수를 제한한다.
- */
-export function buildRegionCandidates(region: string): string[] {
-  const trimmed = region.trim();
-  if (!trimmed) return [];
-
-  const tokens = trimmed.split(/\s+/).filter(Boolean);
-  const lastToken = tokens[tokens.length - 1] ?? trimmed;
-
-  let core = lastToken;
-  for (const suf of REGION_SUFFIXES) {
-    if (lastToken.length > suf.length && lastToken.endsWith(suf)) {
-      core = lastToken.slice(0, -suf.length);
-      break;
-    }
-  }
-
-  const candidates = [trimmed];
-  if (core && core !== trimmed) candidates.push(core);
-  return candidates;
-}
-
 /** API 호출 횟수를 제한하기 위한 지역/장소 후보 상한. */
 const MAX_LOCATION_ATTEMPTS = 5;
-
-function lastTokenOf(value: string): string {
-  const tokens = value.trim().split(/\s+/).filter(Boolean);
-  return tokens[tokens.length - 1] ?? value.trim();
-}
-
-/**
- * "강남역"/"신당동"처럼 행정구역·역 접미사로 끝나 구체적인 지역명으로 보이는지
- * 판단한다. "카페"/"버스"/"지하철" 같은 일반 장소 종류 단어는 이 접미사로
- * 끝나지 않으므로 false가 된다 — 이 구분이 중요한 이유는 아래 search()에서
- * "진짜 지역을 말했는데 못 찾음(좁은 결과 유지)"과 "그냥 일반 장소라 지역
- * 정보가 없음(넓게 조회)"을 가르는 데 쓰이기 때문이다.
- */
-function looksLikeSpecificLocation(value: string): boolean {
-  const token = lastTokenOf(value);
-  return REGION_SUFFIXES.some((suf) => token.length > suf.length && token.endsWith(suf));
-}
 
 export interface LocationCandidates {
   /** DEP_PLACE로 순서대로 시도해볼 후보. */

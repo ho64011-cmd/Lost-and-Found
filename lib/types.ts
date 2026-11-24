@@ -10,6 +10,7 @@ export type PlaceKind =
   | "subway_station"
   | "subway_car"
   | "bus"
+  | "taxi"
   | "airport"
   | "street"
   | "public_facility"

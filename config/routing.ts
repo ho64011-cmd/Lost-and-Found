@@ -24,7 +24,7 @@ export interface RoutingRule {
 
 export const ROUTING_RULES: RoutingRule[] = [
   {
-    kinds: ["subway_station", "subway_car", "bus", "airport"],
+    kinds: ["subway_station", "subway_car", "bus", "taxi", "airport"],
     autoChannels: ["portal_lostfund", "police_found_item"], // TODO: verify with guide
     manualGuideTarget: "해당 운영기관 분실물센터",
     autoIsPrimary: true,

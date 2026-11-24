@@ -4,10 +4,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { CaseStateSchema } from "@/lib/apiSchemas";
-import type { CaseState } from "@/lib/types";
+import type { CaseState, PlaceKind } from "@/lib/types";
 import { extractCaseUpdate, generateCandidateQuestions, LLMOutputError } from "@/lib/llm";
 import { applyExtraction, summarizeStateForPrompt } from "@/lib/core/state";
-import { hasMinimalItemInfo, shouldStopAsking } from "@/lib/core/decide";
+import { hasMinimalItemInfo, needsRouteDetail, shouldStopAsking } from "@/lib/core/decide";
 import { isAlreadyAsked, selectQuestion } from "@/lib/core/question";
 
 const RequestSchema = z.object({
@@ -31,22 +31,49 @@ const CLARIFY_ITEM_QUESTION = {
   reason: "물건 종류를 정확히 알아야 엉뚱한 후보를 추천하지 않을 수 있어서 다시 여쭤봐요.",
 };
 
-function askItemFallback(updatedState: CaseState) {
+// 버스/지하철/택시 안에서 잃어버렸다고만 하고 탑승·하차 위치가 없으면, 검색은
+// 그 노선/구간과 무관하게 전국 아무 지구대 결과를 섞어 보여주게 된다(§4 F6
+// "지역 반영"의 전제 조건). lib/core/decide.ts의 needsRouteDetail과 결합해
+// 검색으로 넘어가기 전에 한 번 물어본다.
+const ROUTE_FALLBACK_QUESTIONS = {
+  bus: {
+    text: "그 버스는 어디서 타서 어디로 가는 길이었나요? (예: 버스 번호, 탄 곳과 내린 곳)",
+    reason: "탑승·하차 위치를 알아야 그 노선이 지나간 구간 근처로 탐색 범위를 좁힐 수 있어서 여쭤봐요.",
+  },
+  subway: {
+    text: "그 지하철은 몇 호선이고, 어느 역에서 타서 어느 역으로 가는 길이었나요?",
+    reason: "노선과 구간을 알아야 역 근처로 탐색 범위를 좁힐 수 있어서 여쭤봐요.",
+  },
+  taxi: {
+    text: "택시는 어디서 타서 어디로 가는 길이었나요? (출발지·도착지 동네만 알아도 괜찮아요)",
+    reason: "탑승·하차 지역을 알아야 그 근처로 탐색 범위를 좁힐 수 있어서 여쭤봐요.",
+  },
+} as const;
+
+type RouteGroup = keyof typeof ROUTE_FALLBACK_QUESTIONS;
+
+function routeQuestionGroup(kind: PlaceKind): RouteGroup | undefined {
+  if (kind === "bus") return "bus";
+  if (kind === "subway_car" || kind === "subway_station") return "subway";
+  if (kind === "taxi") return "taxi";
+  return undefined;
+}
+
+function askFixedQuestion(
+  updatedState: CaseState,
+  question: { text: string; reason: string },
+) {
   const nextState: CaseState = {
     ...updatedState,
     asked: [
       ...updatedState.asked,
-      {
-        id: `q${updatedState.turn}`,
-        text: ITEM_FALLBACK_QUESTION.text,
-        reason: ITEM_FALLBACK_QUESTION.reason,
-      },
+      { id: `q${updatedState.turn}`, text: question.text, reason: question.reason },
     ],
   };
   return NextResponse.json({
     state: nextState,
-    reply: ITEM_FALLBACK_QUESTION.text,
-    question: ITEM_FALLBACK_QUESTION,
+    reply: question.text,
+    question,
     done: false,
   });
 }
@@ -75,23 +102,7 @@ export async function POST(req: NextRequest) {
     const updatedState = applyExtraction(state, sanitizedExtraction);
 
     if (extraction.itemUnclear && !extraction.userWantsSearchNow) {
-      const nextState: CaseState = {
-        ...updatedState,
-        asked: [
-          ...updatedState.asked,
-          {
-            id: `q${updatedState.turn}`,
-            text: CLARIFY_ITEM_QUESTION.text,
-            reason: CLARIFY_ITEM_QUESTION.reason,
-          },
-        ],
-      };
-      return NextResponse.json({
-        state: nextState,
-        reply: CLARIFY_ITEM_QUESTION.text,
-        question: CLARIFY_ITEM_QUESTION,
-        done: false,
-      });
+      return askFixedQuestion(updatedState, CLARIFY_ITEM_QUESTION);
     }
 
     const stop = shouldStopAsking(updatedState, extraction.userWantsSearchNow);
@@ -113,7 +124,22 @@ export async function POST(req: NextRequest) {
     // 장소 질문이 소진될 때까지 미루지 않도록, 장소 질문보다 먼저 한 번은
     // 물건 종류를 확인한다.
     if (!hasMinimalItemInfo(updatedState) && !itemFallbackAlreadyAsked) {
-      return askItemFallback(updatedState);
+      return askFixedQuestion(updatedState, ITEM_FALLBACK_QUESTION);
+    }
+
+    if (needsRouteDetail(updatedState)) {
+      const primaryTransitPlace = [...updatedState.places]
+        .sort((a, b) => b.weight - a.weight)
+        .map((p) => routeQuestionGroup(p.kind))
+        .find((group): group is RouteGroup => Boolean(group));
+
+      const routeAlreadyAsked = Object.values(ROUTE_FALLBACK_QUESTIONS).some((q) =>
+        isAlreadyAsked(updatedState, { ...q, answerOptions: [] }),
+      );
+
+      if (primaryTransitPlace && !routeAlreadyAsked) {
+        return askFixedQuestion(updatedState, ROUTE_FALLBACK_QUESTIONS[primaryTransitPlace]);
+      }
     }
 
     const candidateQuestions = await generateCandidateQuestions(updatedState);
