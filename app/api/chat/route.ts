@@ -23,6 +23,14 @@ const ITEM_FALLBACK_QUESTION = {
   reason: "물건 종류를 알아야 탐색 범위를 좁힐 수 있어서 여쭤봐요.",
 };
 
+// 사용자가 물건 종류를 말하긴 했지만 오타·축약 등으로 알아보기 어려운 경우
+// (extraction.itemUnclear) 잘못 짐작해서 엉뚱한 후보를 추천하지 않도록, 그
+// 값을 state에 반영하지 않고 다시 말해 달라고 요청한다.
+const CLARIFY_ITEM_QUESTION = {
+  text: "말씀하신 물건 이름을 정확히 알아듣지 못했어요. 다시 한 번 말씀해 주시겠어요?",
+  reason: "물건 종류를 정확히 알아야 엉뚱한 후보를 추천하지 않을 수 있어서 다시 여쭤봐요.",
+};
+
 export async function POST(req: NextRequest) {
   let body: unknown;
   try {
@@ -41,7 +49,30 @@ export async function POST(req: NextRequest) {
 
   try {
     const extraction = await extractCaseUpdate(summarizeStateForPrompt(state), message);
-    const updatedState = applyExtraction(state, extraction);
+    const sanitizedExtraction = extraction.itemUnclear
+      ? { ...extraction, item: { ...extraction.item, category: undefined } }
+      : extraction;
+    const updatedState = applyExtraction(state, sanitizedExtraction);
+
+    if (extraction.itemUnclear && !extraction.userWantsSearchNow) {
+      const nextState: CaseState = {
+        ...updatedState,
+        asked: [
+          ...updatedState.asked,
+          {
+            id: `q${updatedState.turn}`,
+            text: CLARIFY_ITEM_QUESTION.text,
+            reason: CLARIFY_ITEM_QUESTION.reason,
+          },
+        ],
+      };
+      return NextResponse.json({
+        state: nextState,
+        reply: CLARIFY_ITEM_QUESTION.text,
+        question: CLARIFY_ITEM_QUESTION,
+        done: false,
+      });
+    }
 
     const stop = shouldStopAsking(updatedState, extraction.userWantsSearchNow);
     if (stop) {

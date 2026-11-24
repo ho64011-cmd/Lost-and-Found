@@ -60,6 +60,10 @@ export const ExtractionResultSchema = z.object({
   region: z.string().optional(),
   userWantsSearchNow: z.boolean().default(false),
   corrections: z.array(z.string()).default([]),
+  // 물건 종류를 말하려 한 것은 분명하지만 오타·축약·알아보기 힘든 단어라
+  // category를 신뢰할 수 없을 때 true. 이 경우 category는 비워 두고(짐작 금지)
+  // 코드가 사용자에게 다시 말해 달라고 요청한다(막 추천 방지).
+  itemUnclear: z.boolean().default(false),
 });
 
 export type ExtractionResultLLM = z.infer<typeof ExtractionResultSchema>;
