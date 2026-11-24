@@ -7,13 +7,21 @@ import { CaseStateSchema } from "@/lib/apiSchemas";
 import type { CaseState } from "@/lib/types";
 import { extractCaseUpdate, generateCandidateQuestions, LLMOutputError } from "@/lib/llm";
 import { applyExtraction, summarizeStateForPrompt } from "@/lib/core/state";
-import { shouldStopAsking } from "@/lib/core/decide";
-import { selectQuestion } from "@/lib/core/question";
+import { hasMinimalItemInfo, shouldStopAsking } from "@/lib/core/decide";
+import { isAlreadyAsked, selectQuestion } from "@/lib/core/question";
 
 const RequestSchema = z.object({
   state: CaseStateSchema,
   message: z.string().min(1),
 });
+
+// F3는 장소 가설만 가른다(LLM이 물건 질문을 만들지 않음). 장소 질문으로 더
+// 가를 게 없는데 물건 분류를 아직 모르면, 검색으로 넘어가기 전에 이 고정
+// 질문 한 번으로 보완한다(§4 F3 종료 조건과 결합해 premature stop 방지).
+const ITEM_FALLBACK_QUESTION = {
+  text: "잃어버린 물건은 어떤 종류인가요? (예: 지갑, 휴대폰, 이어폰, 우산 등)",
+  reason: "물건 종류를 알아야 탐색 범위를 좁힐 수 있어서 여쭤봐요.",
+};
 
 export async function POST(req: NextRequest) {
   let body: unknown;
@@ -48,6 +56,29 @@ export async function POST(req: NextRequest) {
     const selection = selectQuestion(updatedState, candidateQuestions.questions);
 
     if (!selection) {
+      if (
+        !hasMinimalItemInfo(updatedState) &&
+        !isAlreadyAsked(updatedState, { ...ITEM_FALLBACK_QUESTION, answerOptions: [] })
+      ) {
+        const nextState: CaseState = {
+          ...updatedState,
+          asked: [
+            ...updatedState.asked,
+            {
+              id: `q${updatedState.turn}`,
+              text: ITEM_FALLBACK_QUESTION.text,
+              reason: ITEM_FALLBACK_QUESTION.reason,
+            },
+          ],
+        };
+        return NextResponse.json({
+          state: nextState,
+          reply: ITEM_FALLBACK_QUESTION.text,
+          question: ITEM_FALLBACK_QUESTION,
+          done: false,
+        });
+      }
+
       return NextResponse.json({
         state: { ...updatedState, status: "planning" },
         reply: "더 구분해볼 질문이 없네요. 지금까지의 내용으로 탐색 계획을 준비할게요.",
