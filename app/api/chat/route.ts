@@ -31,6 +31,26 @@ const CLARIFY_ITEM_QUESTION = {
   reason: "물건 종류를 정확히 알아야 엉뚱한 후보를 추천하지 않을 수 있어서 다시 여쭤봐요.",
 };
 
+function askItemFallback(updatedState: CaseState) {
+  const nextState: CaseState = {
+    ...updatedState,
+    asked: [
+      ...updatedState.asked,
+      {
+        id: `q${updatedState.turn}`,
+        text: ITEM_FALLBACK_QUESTION.text,
+        reason: ITEM_FALLBACK_QUESTION.reason,
+      },
+    ],
+  };
+  return NextResponse.json({
+    state: nextState,
+    reply: ITEM_FALLBACK_QUESTION.text,
+    question: ITEM_FALLBACK_QUESTION,
+    done: false,
+  });
+}
+
 export async function POST(req: NextRequest) {
   let body: unknown;
   try {
@@ -83,33 +103,25 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    const itemFallbackAlreadyAsked = isAlreadyAsked(updatedState, {
+      ...ITEM_FALLBACK_QUESTION,
+      answerOptions: [],
+    });
+
+    // 장소 가설이 여러 개면 정보 이득이 계속 남아 있을 수 있어 F3의 장소
+    // 질문이 끝없이 이어질 수 있다(§4 F3은 장소만 가른다). 물건 정보를
+    // 장소 질문이 소진될 때까지 미루지 않도록, 장소 질문보다 먼저 한 번은
+    // 물건 종류를 확인한다.
+    if (!hasMinimalItemInfo(updatedState) && !itemFallbackAlreadyAsked) {
+      return askItemFallback(updatedState);
+    }
+
     const candidateQuestions = await generateCandidateQuestions(updatedState);
     const selection = selectQuestion(updatedState, candidateQuestions.questions);
 
     if (!selection) {
-      if (
-        !hasMinimalItemInfo(updatedState) &&
-        !isAlreadyAsked(updatedState, { ...ITEM_FALLBACK_QUESTION, answerOptions: [] })
-      ) {
-        const nextState: CaseState = {
-          ...updatedState,
-          asked: [
-            ...updatedState.asked,
-            {
-              id: `q${updatedState.turn}`,
-              text: ITEM_FALLBACK_QUESTION.text,
-              reason: ITEM_FALLBACK_QUESTION.reason,
-            },
-          ],
-        };
-        return NextResponse.json({
-          state: nextState,
-          reply: ITEM_FALLBACK_QUESTION.text,
-          question: ITEM_FALLBACK_QUESTION,
-          done: false,
-        });
-      }
-
+      // 이 시점에서는 위의 우선 확인 때문에 물건 정보가 이미 있거나 한 번
+      // 물어본 상태다 - 더 가를 질문이 없으면 바로 검색으로 넘어간다.
       return NextResponse.json({
         state: { ...updatedState, status: "planning" },
         reply: "더 구분해볼 질문이 없네요. 지금까지의 내용으로 탐색 계획을 준비할게요.",

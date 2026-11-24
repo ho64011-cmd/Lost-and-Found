@@ -17,6 +17,13 @@
 //     실제 습득 장소는 상세조회(getLosfundDetailInfo)에서만 제공되므로, 장소
 //     일치 점수(rank.ts computePlaceScore)는 1차로는 보관 경찰서명 기준이 된다.
 //   - 응답은 XML이다. resultCode "00"이 성공.
+//   - DEP_PLACE는 실제로 서버 쪽 부분일치(LIKE) 필터로 동작함을 확인했다(예:
+//     DEP_PLACE=신당 -> "신당지구대"/"신당파출소"만 반환). 단, 정확 일치에
+//     가까워서 사용자가 말한 지역명 그대로("강남역", "서울 강남구")는 공식
+//     경찰서/지구대 명칭과 글자가 달라 0건이 나오기 쉽다(예: "강남역"은 0건,
+//     "강남"은 "서울강남경찰서"로 매칭됨). 그래서 지역 문자열에서 조사/접미사를
+//     뗀 "핵심 키워드"까지 순서대로 시도하고, 전부 0건이면 지역 조건 없이
+//     넓게 재조회한다(§4 F6 "모를 때는 조건을 비워 넓게 조회한다").
 import { XMLParser } from "fast-xml-parser";
 import type { LostItemRecord } from "@/lib/types";
 import type { LostItemSource, SearchQuery, SourceResult } from "@/lib/sources/types";
@@ -24,6 +31,36 @@ import type { LostItemSource, SearchQuery, SourceResult } from "@/lib/sources/ty
 const CHANNEL = "police_found_item";
 const BASE_URL = "http://apis.data.go.kr/1320000/LosfundInfoInqireService";
 const REQUEST_TIMEOUT_MS = 8000;
+
+// 지역명 뒤에 흔히 붙는 행정구역/역 접미사. "강남역" -> "강남", "서울 강남구"의
+// 마지막 토큰 "강남구" -> "강남" 처럼, 공식 경찰서/지구대 명칭에 더 가까운
+// 핵심 키워드를 뽑아내기 위해 사용한다.
+const REGION_SUFFIXES = ["역", "구", "시", "읍", "면", "동", "리", "로"];
+
+/**
+ * 사용자가 말한 지역 문자열에서 DEP_PLACE로 시도해볼 후보를 순서대로
+ * 만든다: ① 원문 그대로, ② (여러 단어면) 마지막 단어에서 흔한 접미사를 뗀
+ * 핵심 키워드. 최대 2개까지만 만들어 API 호출 횟수를 제한한다.
+ */
+export function buildRegionCandidates(region: string): string[] {
+  const trimmed = region.trim();
+  if (!trimmed) return [];
+
+  const tokens = trimmed.split(/\s+/).filter(Boolean);
+  const lastToken = tokens[tokens.length - 1] ?? trimmed;
+
+  let core = lastToken;
+  for (const suf of REGION_SUFFIXES) {
+    if (lastToken.length > suf.length && lastToken.endsWith(suf)) {
+      core = lastToken.slice(0, -suf.length);
+      break;
+    }
+  }
+
+  const candidates = [trimmed];
+  if (core && core !== trimmed) candidates.push(core);
+  return candidates;
+}
 
 interface LosfundItem {
   atcId: string;
@@ -84,6 +121,57 @@ function toRecord(item: LosfundItem): LostItemRecord {
   };
 }
 
+async function fetchPage(
+  serviceKey: string,
+  category: string | undefined,
+  depPlace: string | undefined,
+): Promise<SourceResult> {
+  const params = new URLSearchParams({ serviceKey, numOfRows: "20", pageNo: "1" });
+  if (category) params.set("PRDT_NM", category);
+  if (depPlace) params.set("DEP_PLACE", depPlace);
+
+  const url = `${BASE_URL}/getLosfundInfoAccTpNmCstdyPlace?${params.toString()}`;
+
+  let text: string;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    if (!res.ok) {
+      return { channel: CHANNEL, status: "failed", records: [], error: `HTTP ${res.status}` };
+    }
+    text = await res.text();
+  } catch (err) {
+    return {
+      channel: CHANNEL,
+      status: "failed",
+      records: [],
+      error: err instanceof Error ? err.message : "네트워크 오류",
+    };
+  }
+
+  let parsed: LosfundResponse;
+  try {
+    parsed = parser.parse(text) as LosfundResponse;
+  } catch {
+    return { channel: CHANNEL, status: "failed", records: [], error: "응답 XML 파싱 실패" };
+  }
+
+  const header = parsed.response?.header;
+  if (header?.resultCode !== "00") {
+    return {
+      channel: CHANNEL,
+      status: "failed",
+      records: [],
+      error: header?.resultMsg ?? "알 수 없는 응답 코드",
+    };
+  }
+
+  const rawItems = parsed.response?.body?.items?.item;
+  const items = rawItems ? (Array.isArray(rawItems) ? rawItems : [rawItems]) : [];
+  const records = items.map(toRecord);
+
+  return { channel: CHANNEL, status: records.length > 0 ? "ok" : "empty", records };
+}
+
 export const policeSource: LostItemSource = {
   channel: CHANNEL,
   async search(query: SearchQuery): Promise<SourceResult> {
@@ -98,52 +186,16 @@ export const policeSource: LostItemSource = {
     }
     const serviceKey = normalizeServiceKey(rawServiceKey);
 
-    const params = new URLSearchParams({
-      serviceKey,
-      numOfRows: "20",
-      pageNo: "1",
-    });
-    if (query.category) params.set("PRDT_NM", query.category);
+    const regionCandidates = query.regionCode ? buildRegionCandidates(query.regionCode) : [];
 
-    const url = `${BASE_URL}/getLosfundInfoAccTpNmCstdyPlace?${params.toString()}`;
-
-    let text: string;
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-      if (!res.ok) {
-        return { channel: CHANNEL, status: "failed", records: [], error: `HTTP ${res.status}` };
-      }
-      text = await res.text();
-    } catch (err) {
-      return {
-        channel: CHANNEL,
-        status: "failed",
-        records: [],
-        error: err instanceof Error ? err.message : "네트워크 오류",
-      };
+    for (const candidate of regionCandidates) {
+      const result = await fetchPage(serviceKey, query.category, candidate);
+      if (result.status === "failed") return result;
+      if (result.records.length > 0) return result;
     }
 
-    let parsed: LosfundResponse;
-    try {
-      parsed = parser.parse(text) as LosfundResponse;
-    } catch {
-      return { channel: CHANNEL, status: "failed", records: [], error: "응답 XML 파싱 실패" };
-    }
-
-    const header = parsed.response?.header;
-    if (header?.resultCode !== "00") {
-      return {
-        channel: CHANNEL,
-        status: "failed",
-        records: [],
-        error: header?.resultMsg ?? "알 수 없는 응답 코드",
-      };
-    }
-
-    const rawItems = parsed.response?.body?.items?.item;
-    const items = rawItems ? (Array.isArray(rawItems) ? rawItems : [rawItems]) : [];
-    const records = items.map(toRecord);
-
-    return { channel: CHANNEL, status: records.length > 0 ? "ok" : "empty", records };
+    // 지역 후보가 전부 0건이었거나(또는 지역 정보가 아예 없으면) 지역 조건
+    // 없이 넓게 재조회한다.
+    return fetchPage(serviceKey, query.category, undefined);
   },
 };
