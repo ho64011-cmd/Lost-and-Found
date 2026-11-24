@@ -77,9 +77,21 @@ PRD §14 일정에 따른 Phase별 진행 기록.
 - **F8 알림(코드 완성, 라이브 검증은 Upstash 설정 대기)**: `lib/notify.ts`(Resend, 키 없으면 콘솔 미리보기), `lib/watchToken.ts`(HMAC 서명/검증 + 테스트), `lib/watchStore.ts`(Upstash Redis, 14일 TTL, 하루 3회 발송 제한), `POST/DELETE /api/watch`, `GET /api/watch/:id/confirm|unsubscribe`(HTML 안내 페이지), `GET /api/cron/rescan`(CRON_SECRET 인증). 결과화면에 알림 등록 카드 추가. `npm run notify:demo`로 AC1(등록→확인메일→확인→모의후보→알림메일) 재현 스크립트 작성 — 단, Upstash 환경변수(`KV_REST_API_URL/TOKEN` 또는 `UPSTASH_REDIS_REST_URL/TOKEN`)가 아직 없어 실제 실행은 사용자의 Vercel 마켓플레이스 Upstash 생성 완료 후 검증 필요
 - `WATCH_TOKEN_SECRET`은 외부 계정이 필요 없어 즉시 랜덤 생성해 `.env.local`에 채움(Vercel에도 동일 값 등록 필요)
 
+### F8 라이브 검증 완료 (같은 날)
+
+- Upstash Redis(Vercel 마켓플레이스) + Resend 계정 연동 완료. `npm run notify:demo`로 실제 이메일 수신 확인(`{"ok":true,"mode":"sent"}`)
+- 프로덕션에서 `POST /api/watch` → 확인 토큰으로 `/api/watch/:id/confirm` → `GET /api/cron/rescan`(CRON_SECRET 인증)까지 실제 배포 환경에서 end-to-end 확인
+- Resend 샌드박스 제약(도메인 미인증 시 계정 소유자 본인 이메일로만 발송 가능, `EMAIL_FROM`은 자체 도메인이 아니면 `onboarding@resend.dev` 사용)을 실제로 겪고 해결
+
+### 비용 최적화 (2026-11-24)
+
+- 사용자가 Haiku 비용이 예상보다 높다고 보고 → 조사 결과 두 가지 적용:
+  1. **프롬프트 캐싱**: `lib/llm.ts`의 모든 LLM 호출에 `cache_control: { type: "ephemeral" }`를 system 프롬프트와 도구 스키마에 적용. SDK를 0.32.1 → 1.13.0으로 올려야 안정 채널에서 타입 지원됨
+  2. **모델 교체**: `claude-haiku-4-5-20251001` → `claude-haiku-5-5` (2026-10-07 출시). 실측 결과 Haiku 4.5는 캐싱 최소 임계값이 4096토큰이라 우리 프롬프트(700~900토큰)로는 캐싱이 전혀 작동하지 않았음(`cache_creation/read_input_tokens` 모두 0). Haiku 5.5는 임계값이 512토큰이라 실제로 캐시 적중됨(`cache_read_input_tokens: 2026` 확인) + 토큰당 가격 자체도 Haiku 4.5보다 입력/출력 모두 10배 저렴 → 체감 호출당 비용 20배 이상 절감 추정
+  - 실제 `/api/chat` 파이프라인(추출+질문생성)으로 여러 번 돌려 품질/안정성 확인 후 전환. `LLM_MODEL` 환경변수로 즉시 되돌릴 수 있음
+
 ### 미달 / 다음 Phase(P3)로 이동
 
-- F8 Upstash 연동 라이브 검증 (`npm run notify:demo` 실제 실행, Vercel Cron 설정)
-- Vercel에 `WATCH_TOKEN_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, `CRON_SECRET`, Upstash 변수 추가 + 재배포
+- Vercel의 `LLM_MODEL` 환경변수를 `claude-haiku-5-5`로 갱신 + 재배포 (사용자 작업 필요)
 - 소개자료, 시연 영상, 제출 서류 (§13)
 - 평가 표본을 PRD 권장 30~50건으로 확장하는 선택지(시간이 허용되면)
