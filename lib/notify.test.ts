@@ -1,5 +1,29 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildConfirmationEmail, buildNewCandidatesEmail, maskEmail, sendEmail } from "@/lib/notify";
+import {
+  buildConfirmationEmail,
+  buildNewCandidatesEmail,
+  describeSendFailure,
+  maskEmail,
+  sendEmail,
+} from "@/lib/notify";
+
+describe("describeSendFailure", () => {
+  it("401은 API 키 문제로 안내한다", () => {
+    expect(describeSendFailure(401)).toContain("RESEND_API_KEY");
+  });
+
+  it("403은 발신 도메인 인증 문제로 안내한다", () => {
+    expect(describeSendFailure(403)).toContain("EMAIL_FROM");
+  });
+
+  it("알 수 없는 코드는 상태값을 그대로 보여준다", () => {
+    expect(describeSendFailure(500)).toContain("500");
+  });
+
+  it("상태값이 없으면 연결 실패로 안내한다", () => {
+    expect(describeSendFailure(undefined)).toContain("연결");
+  });
+});
 
 describe("maskEmail", () => {
   it("로컬 파트 앞 2글자만 보여주고 나머지는 마스킹한다", () => {

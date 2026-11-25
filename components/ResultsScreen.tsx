@@ -80,10 +80,16 @@ function NotifyCard({ watchQuery }: { watchQuery: SearchQuery }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ queryJson: watchQuery, email: trimmed }),
       });
-      const data = (await res.json()) as { error?: string; confirmationSent?: boolean };
+      const data = (await res.json()) as {
+        error?: string;
+        detail?: string;
+        confirmationSent?: boolean;
+      };
       if (!res.ok) {
         setStatus("error");
-        setMessage(data.error ?? "알림 등록에 실패했어요.");
+        setMessage(
+          [data.error ?? "알림 등록에 실패했어요.", data.detail].filter(Boolean).join(" "),
+        );
         return;
       }
       setStatus("done");

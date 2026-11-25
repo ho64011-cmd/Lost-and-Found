@@ -13,6 +13,23 @@ export interface SendEmailResult {
   ok: boolean;
   mode: "sent" | "preview";
   error?: string;
+  /** 메일 서비스가 돌려준 HTTP 상태. 원인 구분용 (401 키 / 403 발신도메인 등). */
+  status?: number;
+}
+
+/**
+ * 메일 서비스 응답 코드를 운영자가 바로 조치할 수 있는 한 줄로 바꾼다.
+ * 설정 실수가 대부분이라, 그냥 "실패"라고만 하면 어디를 고쳐야 할지 알 수 없다
+ * (실제로 배포본에서 메일이 안 나가는 원인을 찾는 데 한참 걸렸다).
+ */
+export function describeSendFailure(status: number | undefined): string {
+  if (status === 401) return "메일 서비스 API 키가 올바르지 않습니다 (RESEND_API_KEY 확인).";
+  if (status === 403) {
+    return "발신 주소의 도메인이 인증되지 않았습니다 (EMAIL_FROM 확인 - 도메인 인증 전에는 onboarding@resend.dev만 쓸 수 있습니다).";
+  }
+  if (status === 422) return "받는 주소를 메일 서비스가 거절했습니다.";
+  if (status === 429) return "메일 발송 한도를 넘었습니다. 잠시 후 다시 시도해 주세요.";
+  return status ? `메일 서비스 오류 (HTTP ${status}).` : "메일 서비스에 연결하지 못했습니다.";
 }
 
 /** user@example.com -> us***@example.com (F11: 로그에 이메일 평문 금지) */
@@ -51,7 +68,12 @@ export async function sendEmail(message: EmailMessage): Promise<SendEmailResult>
     });
     if (!res.ok) {
       const body = await res.text();
-      return { ok: false, mode: "sent", error: `Resend API ${res.status}: ${body}` };
+      return {
+        ok: false,
+        mode: "sent",
+        status: res.status,
+        error: `Resend API ${res.status}: ${body}`,
+      };
     }
     return { ok: true, mode: "sent" };
   } catch (err) {

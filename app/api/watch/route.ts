@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createSubscription } from "@/lib/watchStore";
 import { signWatchToken } from "@/lib/watchToken";
-import { buildConfirmationEmail, maskEmail, sendEmail } from "@/lib/notify";
+import { buildConfirmationEmail, describeSendFailure, maskEmail, sendEmail } from "@/lib/notify";
 
 const QueryJsonSchema = z.object({
   dateFrom: z.string().optional(),
@@ -49,7 +49,12 @@ export async function POST(req: NextRequest) {
       // 로그에 이메일 주소를 평문으로 남기지 않는다 (F11).
       console.error(`[watch] 확인 메일 발송 실패 to=${maskEmail(sub.email)}: ${sent.error}`);
       return NextResponse.json(
-        { error: "확인 메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요." },
+        {
+          error: "확인 메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.",
+          // 원인 한 줄. 배포 로그를 못 보는 상황에서도 어디를 고쳐야 할지
+          // 바로 알 수 있도록 응답에 담는다(비밀값은 포함하지 않는다).
+          detail: describeSendFailure(sent.status),
+        },
         { status: 502 },
       );
     }
