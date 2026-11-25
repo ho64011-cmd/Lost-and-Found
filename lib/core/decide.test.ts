@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CaseState, Place } from "@/lib/types";
-import { MAX_TURNS, hasMinimalItemInfo, needsRouteDetail, shouldStopAsking } from "@/lib/core/decide";
+import { MAX_TURNS, hasMinimalItemInfo, locationDetailGap, shouldStopAsking } from "@/lib/core/decide";
 
 function place(overrides: Partial<Place> = {}): Place {
   return { id: "p1", kind: "cafe", label: "카페", weight: 1, confidence: "high", ...overrides };
@@ -30,13 +30,20 @@ describe("hasMinimalItemInfo", () => {
 });
 
 describe("shouldStopAsking", () => {
+  // 아래 물건/확률 조건 테스트들은 지역 정보가 이미 있는 상태를 전제로 한다
+  // (지역을 모르면 locationDetailGap이 먼저 종료를 막기 때문에, 그 가드와
+  // 분리해서 검증하기 위함).
   it("장소가 1개뿐이고(정규화상 확률 1.0) 물건 정보가 없으면 종료하지 않는다 (회귀 방지)", () => {
-    const s = state({ places: [place({ weight: 1 })], item: {} });
+    const s = state({ places: [place({ weight: 1 })], item: {}, region: "강남구" });
     expect(shouldStopAsking(s, false)).toBe(false);
   });
 
   it("장소가 1개뿐이어도 물건 분류를 알면 종료한다", () => {
-    const s = state({ places: [place({ weight: 1 })], item: { category: "지갑" } });
+    const s = state({
+      places: [place({ weight: 1 })],
+      item: { category: "지갑" },
+      region: "강남구",
+    });
     expect(shouldStopAsking(s, false)).toBe(true);
   });
 
@@ -44,6 +51,7 @@ describe("shouldStopAsking", () => {
     const s = state({
       places: [place({ id: "p1", weight: 0.5 }), place({ id: "p2", weight: 0.5 })],
       item: { category: "지갑" },
+      region: "강남구",
     });
     expect(shouldStopAsking(s, false)).toBe(false);
   });
@@ -74,36 +82,86 @@ describe("shouldStopAsking", () => {
     });
     expect(shouldStopAsking(s, true)).toBe(true);
   });
+
+  it("'학교'처럼 어디인지 모르는 장소뿐이면(물건 정보가 있어도) 종료하지 않는다 (회귀 방지)", () => {
+    const s = state({
+      places: [place({ kind: "other", label: "학교", weight: 1 })],
+      item: { category: "지갑" },
+    });
+    expect(shouldStopAsking(s, false)).toBe(false);
+  });
+
+  it("'학교' + 어느 동네인지 알면 종료한다", () => {
+    const s = state({
+      places: [place({ kind: "other", label: "학교", weight: 1 })],
+      item: { category: "지갑" },
+      region: "서울 광진구",
+    });
+    expect(shouldStopAsking(s, false)).toBe(true);
+  });
 });
 
-describe("needsRouteDetail", () => {
-  it("대중교통 장소가 없으면 false", () => {
-    const s = state({ places: [place({ kind: "cafe", label: "카페" })] });
-    expect(needsRouteDetail(s)).toBe(false);
+describe("locationDetailGap", () => {
+  it("장소가 없으면 undefined", () => {
+    expect(locationDetailGap(state({ places: [] }))).toBeUndefined();
   });
 
-  it("버스/지하철/택시만 있고 구체적 지역 정보가 전혀 없으면 true", () => {
-    expect(needsRouteDetail(state({ places: [place({ kind: "bus", label: "버스" })] }))).toBe(
-      true,
+  it("버스/지하철/택시만 있고 구체적 지역 정보가 전혀 없으면 transit", () => {
+    expect(locationDetailGap(state({ places: [place({ kind: "bus", label: "버스" })] }))).toBe(
+      "transit",
     );
     expect(
-      needsRouteDetail(state({ places: [place({ kind: "subway_car", label: "지하철" })] })),
-    ).toBe(true);
-    expect(needsRouteDetail(state({ places: [place({ kind: "taxi", label: "택시" })] }))).toBe(
-      true,
+      locationDetailGap(state({ places: [place({ kind: "subway_car", label: "지하철" })] })),
+    ).toBe("transit");
+    expect(locationDetailGap(state({ places: [place({ kind: "taxi", label: "택시" })] }))).toBe(
+      "transit",
     );
   });
 
-  it("region이 있으면 false", () => {
-    const s = state({
-      places: [place({ kind: "bus", label: "버스" })],
-      region: "강남역",
-    });
-    expect(needsRouteDetail(s)).toBe(false);
+  it("'학교'/'회사'처럼 어디인지 모르는 일반 장소면 venue (회귀 방지)", () => {
+    // 실사용 중 발견: LLM이 학교/회사/독서실을 kind="other"로 뽑는데, 예전엔
+    // 대중교통만 확인해서 이 경우 지역 정보 없이 바로 전국 검색으로 넘어갔다.
+    expect(locationDetailGap(state({ places: [place({ kind: "other", label: "학교" })] }))).toBe(
+      "venue",
+    );
+    expect(locationDetailGap(state({ places: [place({ kind: "other", label: "회사" })] }))).toBe(
+      "venue",
+    );
+    expect(
+      locationDetailGap(state({ places: [place({ kind: "public_facility", label: "도서관" })] })),
+    ).toBe("venue");
+    expect(locationDetailGap(state({ places: [place({ kind: "cafe", label: "카페" })] }))).toBe(
+      "venue",
+    );
   });
 
-  it("장소 라벨 자체가 구체적인 지역명(역/동 등)으로 보이면 false", () => {
-    const s = state({ places: [place({ kind: "subway_station", label: "강남역" })] });
-    expect(needsRouteDetail(s)).toBe(false);
+  it("집(private_place)은 경찰청 검색 대상이 아니라 묻지 않는다", () => {
+    const s = state({ places: [place({ kind: "private_place", label: "집" })] });
+    expect(locationDetailGap(s)).toBeUndefined();
+  });
+
+  it("대중교통과 일반 장소가 섞여 있으면 transit을 우선한다", () => {
+    const s = state({
+      places: [place({ id: "p1", kind: "cafe", label: "카페" }), place({ id: "p2", kind: "subway_car", label: "지하철" })],
+    });
+    expect(locationDetailGap(s)).toBe("transit");
+  });
+
+  it("region이 있으면 undefined", () => {
+    expect(
+      locationDetailGap(state({ places: [place({ kind: "bus", label: "버스" })], region: "강남역" })),
+    ).toBeUndefined();
+    expect(
+      locationDetailGap(state({ places: [place({ kind: "other", label: "학교" })], region: "강남구" })),
+    ).toBeUndefined();
+  });
+
+  it("장소 라벨 자체가 구체적인 지역명(역/동 등)으로 보이면 undefined", () => {
+    expect(
+      locationDetailGap(state({ places: [place({ kind: "subway_station", label: "강남역" })] })),
+    ).toBeUndefined();
+    expect(
+      locationDetailGap(state({ places: [place({ kind: "other", label: "역삼동 회사" })] })),
+    ).toBeUndefined();
   });
 });

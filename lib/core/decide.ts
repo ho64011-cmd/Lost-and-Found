@@ -17,16 +17,42 @@ export function hasMinimalItemInfo(state: CaseState): boolean {
 const TRANSIT_KINDS: PlaceKind[] = ["bus", "subway_car", "subway_station", "taxi"];
 
 /**
- * 버스/지하철/택시 안에서 잃어버렸다고만 하고 구체적인 지역/역/구간 정보가
- * 전혀 없으면 true. 이 상태로 검색하면 "어디서 탔는지"와 무관하게 전국
- * 아무 지구대의 습득물이 섞여 나오므로, 탑승·하차 위치를 먼저 확인해야
- * 한다(실사용 중 발견: "버스에서 우산을 잃어버렸다"만으로 바로 검색됨).
+ * "학교"/"회사"/"카페"처럼 같은 이름의 장소가 전국에 수없이 많아, 어느
+ * 동네인지 모르면 검색 범위를 좁힐 수 없는 장소 종류. private_place(집 등)는
+ * 애초에 경찰청 습득물 검색 대상이 아니라 제외한다.
  */
-export function needsRouteDetail(state: CaseState): boolean {
-  const hasTransitPlace = state.places.some((p) => TRANSIT_KINDS.includes(p.kind));
-  if (!hasTransitPlace) return false;
-  if (state.region) return false;
-  return !state.places.some((p) => looksLikeSpecificLocation(p.label));
+const VENUE_KINDS: PlaceKind[] = [
+  "cafe",
+  "store",
+  "restaurant",
+  "public_facility",
+  "airport",
+  "street",
+  "other",
+];
+
+/** 지역 정보가 없을 때 어떤 종류의 후속 질문이 필요한지. */
+export type LocationGap = "transit" | "venue";
+
+/**
+ * 장소는 말했지만 "어디인지"를 좁힐 단서가 전혀 없을 때, 어떤 후속 질문이
+ * 필요한지 돌려준다. 단서가 충분하면 undefined.
+ *
+ * 이 상태로 그냥 검색하면 전국 아무 지구대의 습득물이 섞여 나온다(실사용 중
+ * 발견: "버스에서 우산을 잃어버렸다", "학교에서 지갑을 잃어버렸다"만으로 바로
+ * 검색됨). 대중교통은 탑승·하차 구간을, 그 외 장소는 그 장소가 어느 동네인지를
+ * 먼저 확인해야 한다.
+ *
+ * 대중교통이 하나라도 섞여 있으면 transit을 우선한다 - 경로 질문이 출발지와
+ * 도착지를 한 번에 받아내 더 많은 단서를 주기 때문이다.
+ */
+export function locationDetailGap(state: CaseState): LocationGap | undefined {
+  if (state.region) return undefined;
+  if (state.places.some((p) => looksLikeSpecificLocation(p.label))) return undefined;
+
+  if (state.places.some((p) => TRANSIT_KINDS.includes(p.kind))) return "transit";
+  if (state.places.some((p) => VENUE_KINDS.includes(p.kind))) return "venue";
+  return undefined;
 }
 
 /**
@@ -43,7 +69,7 @@ export function shouldStopAsking(state: CaseState, userWantsSearchNow: boolean):
   if (userWantsSearchNow) return true;
   if (state.turn >= MAX_TURNS) return true;
   if (!hasMinimalItemInfo(state)) return false;
-  if (needsRouteDetail(state)) return false;
+  if (locationDetailGap(state)) return false;
   const top = state.places.reduce((max, p) => Math.max(max, p.weight), 0);
   if (top >= TOP_HYPOTHESIS_THRESHOLD) return true;
   return false;

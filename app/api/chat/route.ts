@@ -7,7 +7,7 @@ import { CaseStateSchema } from "@/lib/apiSchemas";
 import type { CaseState, PlaceKind } from "@/lib/types";
 import { extractCaseUpdate, generateCandidateQuestions, LLMOutputError } from "@/lib/llm";
 import { applyExtraction, summarizeStateForPrompt } from "@/lib/core/state";
-import { hasMinimalItemInfo, needsRouteDetail, shouldStopAsking } from "@/lib/core/decide";
+import { hasMinimalItemInfo, locationDetailGap, shouldStopAsking } from "@/lib/core/decide";
 import { isAlreadyAsked, selectQuestion } from "@/lib/core/question";
 
 const RequestSchema = z.object({
@@ -31,11 +31,11 @@ const CLARIFY_ITEM_QUESTION = {
   reason: "물건 종류를 정확히 알아야 엉뚱한 후보를 추천하지 않을 수 있어서 다시 여쭤봐요.",
 };
 
-// 버스/지하철/택시 안에서 잃어버렸다고만 하고 탑승·하차 위치가 없으면, 검색은
-// 그 노선/구간과 무관하게 전국 아무 지구대 결과를 섞어 보여주게 된다(§4 F6
-// "지역 반영"의 전제 조건). lib/core/decide.ts의 needsRouteDetail과 결합해
-// 검색으로 넘어가기 전에 한 번 물어본다.
-const ROUTE_FALLBACK_QUESTIONS = {
+// 장소는 말했지만 "어디인지"를 좁힐 단서가 없으면, 검색은 그 장소와 무관하게
+// 전국 아무 지구대 결과를 섞어 보여주게 된다(§4 F6 "지역 반영"의 전제 조건).
+// lib/core/decide.ts의 locationDetailGap과 결합해 검색으로 넘어가기 전에 한 번
+// 물어본다. 대중교통은 탑승·하차 구간을, 그 외 장소는 어느 동네인지를 묻는다.
+const LOCATION_FALLBACK_QUESTIONS = {
   bus: {
     text: "그 버스는 어디서 타서 어디로 가는 길이었나요? (예: 버스 번호, 탄 곳과 내린 곳)",
     reason: "탑승·하차 위치를 알아야 그 노선이 지나간 구간 근처로 탐색 범위를 좁힐 수 있어서 여쭤봐요.",
@@ -48,11 +48,15 @@ const ROUTE_FALLBACK_QUESTIONS = {
     text: "택시는 어디서 타서 어디로 가는 길이었나요? (출발지·도착지 동네만 알아도 괜찮아요)",
     reason: "탑승·하차 지역을 알아야 그 근처로 탐색 범위를 좁힐 수 있어서 여쭤봐요.",
   },
+  venue: {
+    text: "그곳은 어느 동네에 있나요? 그날 어디서 출발해 어떻게 갔는지도 기억나는 대로 알려 주세요. (예: 가까운 역 이름, 구·동 이름)",
+    reason: "같은 이름의 장소가 전국에 여러 곳이라, 어느 동네인지 알아야 그 근처 보관처만 찾아볼 수 있어서 여쭤봐요.",
+  },
 } as const;
 
-type RouteGroup = keyof typeof ROUTE_FALLBACK_QUESTIONS;
+type LocationQuestionGroup = keyof typeof LOCATION_FALLBACK_QUESTIONS;
 
-function routeQuestionGroup(kind: PlaceKind): RouteGroup | undefined {
+function transitQuestionGroup(kind: PlaceKind): LocationQuestionGroup | undefined {
   if (kind === "bus") return "bus";
   if (kind === "subway_car" || kind === "subway_station") return "subway";
   if (kind === "taxi") return "taxi";
@@ -127,18 +131,24 @@ export async function POST(req: NextRequest) {
       return askFixedQuestion(updatedState, ITEM_FALLBACK_QUESTION);
     }
 
-    if (needsRouteDetail(updatedState)) {
-      const primaryTransitPlace = [...updatedState.places]
-        .sort((a, b) => b.weight - a.weight)
-        .map((p) => routeQuestionGroup(p.kind))
-        .find((group): group is RouteGroup => Boolean(group));
+    const gap = locationDetailGap(updatedState);
+    if (gap) {
+      const group =
+        gap === "transit"
+          ? [...updatedState.places]
+              .sort((a, b) => b.weight - a.weight)
+              .map((p) => transitQuestionGroup(p.kind))
+              .find((g): g is LocationQuestionGroup => Boolean(g))
+          : "venue";
 
-      const routeAlreadyAsked = Object.values(ROUTE_FALLBACK_QUESTIONS).some((q) =>
+      // 어느 쪽 문구로든 이미 한 번 물어봤다면 다시 묻지 않는다(답을 못 들었어도
+      // 같은 질문을 반복하지 않고 남은 장소 질문/검색으로 넘어간다).
+      const alreadyAsked = Object.values(LOCATION_FALLBACK_QUESTIONS).some((q) =>
         isAlreadyAsked(updatedState, { ...q, answerOptions: [] }),
       );
 
-      if (primaryTransitPlace && !routeAlreadyAsked) {
-        return askFixedQuestion(updatedState, ROUTE_FALLBACK_QUESTIONS[primaryTransitPlace]);
+      if (group && !alreadyAsked) {
+        return askFixedQuestion(updatedState, LOCATION_FALLBACK_QUESTIONS[group]);
       }
     }
 

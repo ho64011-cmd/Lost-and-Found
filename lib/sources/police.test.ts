@@ -15,8 +15,12 @@ describe("buildRegionCandidates", () => {
     expect(buildRegionCandidates("강남역")).toEqual(["강남역", "강남"]);
   });
 
-  it("여러 단어면 마지막 단어에서 접미사를 뗀다 (예: '서울 강남구' -> '강남')", () => {
-    expect(buildRegionCandidates("서울 강남구")).toEqual(["서울 강남구", "강남"]);
+  it("여러 단어면 지역 토큰과 그 핵심 키워드를 차례로 시도한다 (예: '서울 강남구')", () => {
+    expect(buildRegionCandidates("서울 강남구")).toEqual(["서울 강남구", "강남구", "강남"]);
+  });
+
+  it("지역이 앞에 오는 표현도 잡아낸다 (예: '역삼동 회사' -> '역삼동' -> '역삼')", () => {
+    expect(buildRegionCandidates("역삼동 회사")).toEqual(["역삼동 회사", "역삼동", "역삼"]);
   });
 
   it("접미사가 없어도 여러 단어면 마지막 단어를 두 번째 후보로 시도한다", () => {
@@ -56,7 +60,9 @@ describe("buildLocationCandidates", () => {
       regionCode: "서울",
       placeLabels: ["카페", "신당역"],
     });
-    expect(result.candidates).toEqual(["신당역", "신당", "서울", "카페"]);
+    // 상한(3)에 걸려 뒤쪽의 "카페"는 잘린다 - 보관처 이름에 "카페"가 들어갈 일은
+    // 없으니 잘려도 손해가 없고, 구체적인 후보가 앞에 오는 게 중요하다.
+    expect(result.candidates).toEqual(["신당역", "신당", "서울"]);
     expect(result.hasSpecificLocation).toBe(true);
   });
 

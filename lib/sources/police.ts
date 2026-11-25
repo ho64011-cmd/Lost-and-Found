@@ -42,10 +42,20 @@ export { buildRegionCandidates } from "@/lib/location";
 
 const CHANNEL = "police_found_item";
 const BASE_URL = "http://apis.data.go.kr/1320000/LosfundInfoInqireService";
-const REQUEST_TIMEOUT_MS = 8000;
+
+// 이 API는 한가할 때 1초 안에 오지만 혼잡할 때 8초를 넘기는 것을 실측했다.
+// 8초로 두면 그때마다 멀쩡한 조회가 타임아웃으로 버려지므로 여유를 둔다.
+const REQUEST_TIMEOUT_MS = 12000;
 
 /** API 호출 횟수를 제한하기 위한 지역/장소 후보 상한. */
-const MAX_LOCATION_ATTEMPTS = 5;
+const MAX_LOCATION_ATTEMPTS = 3;
+
+/**
+ * 지역 후보를 순차 조회하는 전체 시간 상한. 후보마다 느린 응답을 기다리다
+ * 사용자가 하염없이 기다리는(그리고 배포 환경의 함수 실행 시간을 넘기는) 일이
+ * 없도록, 예산을 넘기면 남은 후보를 포기한다.
+ */
+const SEARCH_BUDGET_MS = 20000;
 
 export interface LocationCandidates {
   /** DEP_PLACE로 순서대로 시도해볼 후보. */
@@ -224,12 +234,19 @@ export const policeSource: LostItemSource = {
       return fetchPage(serviceKey, query.category, undefined);
     }
 
-    let lastResult: SourceResult | undefined;
+    // 후보를 순서대로 시도하되, 한 번의 일시적 실패(타임아웃 등)로 전체
+    // 검색을 포기하지 않는다 - 후보가 여러 개라 한 번쯤 실패할 확률이 그만큼
+    // 높고, 뒤쪽 후보가 성공할 수 있기 때문이다. 전부 실패했을 때만 실패로
+    // 보고한다.
+    let lastEmpty: SourceResult | undefined;
+    let lastFailure: SourceResult | undefined;
+    const deadline = Date.now() + SEARCH_BUDGET_MS;
     for (const candidate of candidates) {
       const result = await fetchPage(serviceKey, query.category, candidate);
-      if (result.status === "failed") return result;
       if (result.records.length > 0) return result;
-      lastResult = result;
+      if (result.status === "failed") lastFailure = result;
+      else lastEmpty = result;
+      if (Date.now() >= deadline) break;
     }
 
     if (hasSpecificLocation) {
@@ -237,7 +254,8 @@ export const policeSource: LostItemSource = {
       // 조건을 버리고 전국 결과로 바꿔치기하지 않고, 그대로 반환한다(위 파일
       // 상단 주석 참고 - 멀리 떨어진 결과가 마치 일치하는 것처럼 보이는
       // 문제 방지). UI는 이 빈 결과를 "직접 문의 필요" 탭으로 안내한다.
-      return lastResult!;
+      // 조회에 성공한 시도가 하나라도 있었으면 그 "0건"을 우선 보고한다.
+      return lastEmpty ?? lastFailure ?? { channel: CHANNEL, status: "empty", records: [] };
     }
 
     // 일반 장소 종류(카페/버스 등)뿐이고 구체적 지역 신호는 없었으므로,
