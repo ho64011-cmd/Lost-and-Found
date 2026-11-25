@@ -7,11 +7,25 @@ describe("buildRegionCandidates", () => {
     expect(buildRegionCandidates("   ")).toEqual([]);
   });
 
-  it("접미사가 없는 한 단어면 원문 그대로 후보 1개", () => {
-    expect(buildRegionCandidates("신당")).toEqual(["신당"]);
+  it("접미사가 없는 한 단어면 원문을 먼저 쓰고, 알려진 지역이면 관할을 덧붙인다", () => {
+    expect(buildRegionCandidates("신당")).toEqual(["신당", "서울중부"]);
+    // 표에 없는 이름은 원문 하나만 시도한다.
+    expect(buildRegionCandidates("없는동네")).toEqual(["없는동네"]);
   });
 
   it("역 접미사를 뗀 핵심 키워드를 두 번째 후보로 제공한다", () => {
+    expect(buildRegionCandidates("강남역")).toEqual(["강남역", "강남"]);
+  });
+
+  it("이름이 경찰서와 겹치지 않는 역은 관할 자치구 키워드를 마지막에 덧붙인다", () => {
+    // "건대입구"로는 아무 경찰서도 못 찾지만 관할은 서울광진경찰서다.
+    expect(buildRegionCandidates("건대입구역")).toEqual(["건대입구역", "건대입구", "서울광진"]);
+    expect(buildRegionCandidates("홍대입구역")).toEqual(["홍대입구역", "홍대입구", "서울마포"]);
+  });
+
+  it("앞 후보가 관할 키워드를 품고 있으면(부분일치로 이미 커버됨) 덧붙이지 않는다", () => {
+    // "강남"으로 조회하면 "서울강남경찰서"도 어차피 걸리므로 한 번 더 조회할
+    // 이유가 없다.
     expect(buildRegionCandidates("강남역")).toEqual(["강남역", "강남"]);
   });
 
@@ -20,7 +34,12 @@ describe("buildRegionCandidates", () => {
   });
 
   it("지역이 앞에 오는 표현도 잡아낸다 (예: '역삼동 회사' -> '역삼동' -> '역삼')", () => {
-    expect(buildRegionCandidates("역삼동 회사")).toEqual(["역삼동 회사", "역삼동", "역삼"]);
+    expect(buildRegionCandidates("역삼동 회사")).toEqual([
+      "역삼동 회사",
+      "역삼동",
+      "역삼",
+      "서울강남",
+    ]);
   });
 
   it("접미사가 없어도 여러 단어면 마지막 단어를 두 번째 후보로 시도한다", () => {
@@ -60,9 +79,9 @@ describe("buildLocationCandidates", () => {
       regionCode: "서울",
       placeLabels: ["카페", "신당역"],
     });
-    // 상한(3)에 걸려 뒤쪽의 "카페"는 잘린다 - 보관처 이름에 "카페"가 들어갈 일은
+    // 상한(4)에 걸려 뒤쪽의 "카페"는 잘린다 - 보관처 이름에 "카페"가 들어갈 일은
     // 없으니 잘려도 손해가 없고, 구체적인 후보가 앞에 오는 게 중요하다.
-    expect(result.candidates).toEqual(["신당역", "신당", "서울"]);
+    expect(result.candidates).toEqual(["신당역", "신당", "서울중부", "서울"]);
     expect(result.hasSpecificLocation).toBe(true);
   });
 

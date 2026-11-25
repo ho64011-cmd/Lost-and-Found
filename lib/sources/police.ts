@@ -47,8 +47,9 @@ const BASE_URL = "http://apis.data.go.kr/1320000/LosfundInfoInqireService";
 // 8초로 두면 그때마다 멀쩡한 조회가 타임아웃으로 버려지므로 여유를 둔다.
 const REQUEST_TIMEOUT_MS = 12000;
 
-/** API 호출 횟수를 제한하기 위한 지역/장소 후보 상한. */
-const MAX_LOCATION_ATTEMPTS = 3;
+// 지역/장소 후보 상한. 한 장소가 만들어내는 최대 단계(원문 -> 지역 토큰 ->
+// 핵심 키워드 -> 관할 경찰서 키워드)를 담을 수 있는 크기다.
+const MAX_LOCATION_ATTEMPTS = 4;
 
 /**
  * 지역 후보를 순차 조회하는 전체 시간 상한. 후보마다 느린 응답을 기다리다
@@ -168,6 +169,7 @@ async function fetchPage(
   serviceKey: string,
   category: string | undefined,
   depPlace: string | undefined,
+  timeoutMs: number = REQUEST_TIMEOUT_MS,
 ): Promise<SourceResult> {
   const params = new URLSearchParams({ serviceKey, numOfRows: "20", pageNo: "1" });
   if (category) params.set("PRDT_NM", category);
@@ -177,7 +179,7 @@ async function fetchPage(
 
   let text: string;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) {
       return { channel: CHANNEL, status: "failed", records: [], error: `HTTP ${res.status}` };
     }
@@ -242,11 +244,20 @@ export const policeSource: LostItemSource = {
     let lastFailure: SourceResult | undefined;
     const deadline = Date.now() + SEARCH_BUDGET_MS;
     for (const candidate of candidates) {
-      const result = await fetchPage(serviceKey, query.category, candidate);
+      // 남은 예산만큼만 기다린다 - 후보마다 최대 타임아웃을 새로 주면 전체
+      // 소요 시간이 예산을 훌쩍 넘길 수 있다.
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+
+      const result = await fetchPage(
+        serviceKey,
+        query.category,
+        candidate,
+        Math.min(REQUEST_TIMEOUT_MS, remaining),
+      );
       if (result.records.length > 0) return result;
       if (result.status === "failed") lastFailure = result;
       else lastEmpty = result;
-      if (Date.now() >= deadline) break;
     }
 
     if (hasSpecificLocation) {

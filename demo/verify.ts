@@ -12,6 +12,13 @@ interface Scenario {
   title: string;
   script: string[];
   expectedItem: ItemAttributes;
+  /**
+   * 대화를 마쳤을 때 CaseState에 남는 장소 라벨. 실제 앱은 이 값으로 검색
+   * 범위를 좁히므로(lib/sources/types.ts buildSearchQuery), 검증도 같은
+   * 조건으로 해야 의미가 있다. 분류만으로 전국 조회하면 새 습득물이 쌓일
+   * 때마다 타겟이 상위 20건 밖으로 밀려 매일 실패한다.
+   */
+  expectedPlaceLabels: string[];
   targetSourceId: string;
   verifiedAt: string;
   snapshot: LostItemRecord;
@@ -20,7 +27,10 @@ interface Scenario {
 const scenarios = scenariosData as Scenario[];
 
 async function verifyScenario(scenario: Scenario): Promise<{ ok: boolean; detail: string }> {
-  const result = await policeSource.search({ category: scenario.expectedItem.category });
+  const result = await policeSource.search({
+    category: scenario.expectedItem.category,
+    placeLabels: scenario.expectedPlaceLabels,
+  });
   if (result.status === "failed") {
     return { ok: false, detail: `API 조회 실패: ${result.error} (스냅샷 폴백 필요)` };
   }
