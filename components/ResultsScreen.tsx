@@ -80,14 +80,18 @@ function NotifyCard({ watchQuery }: { watchQuery: SearchQuery }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ queryJson: watchQuery, email: trimmed }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as { error?: string; confirmationSent?: boolean };
       if (!res.ok) {
         setStatus("error");
         setMessage(data.error ?? "알림 등록에 실패했어요.");
         return;
       }
       setStatus("done");
-      setMessage("확인 메일을 보냈어요. 메일함에서 확인 링크를 눌러야 알림이 시작돼요.");
+      setMessage(
+        data.confirmationSent
+          ? "확인 메일을 보냈어요. 메일함에서 확인 링크를 눌러야 알림이 시작돼요."
+          : "등록은 됐지만 메일 발송이 설정되지 않아 확인 메일이 나가지 않았어요. 관리자에게 알려 주세요.",
+      );
     } catch {
       setStatus("error");
       setMessage("네트워크 오류가 발생했어요.");
