@@ -12,8 +12,12 @@ describe("describeSendFailure", () => {
     expect(describeSendFailure(401)).toContain("RESEND_API_KEY");
   });
 
-  it("403은 발신 도메인 인증 문제로 안내한다", () => {
-    expect(describeSendFailure(403)).toContain("EMAIL_FROM");
+  it("403은 도메인 인증 문제로 안내한다 (발신 주소/수신자 제한 둘 다 해당)", () => {
+    const msg = describeSendFailure(403);
+    expect(msg).toContain("도메인 인증");
+    // 실제로 둘 다 403으로 오므로 두 원인이 모두 드러나야 한다.
+    expect(msg).toContain("onboarding@resend.dev");
+    expect(msg).toContain("본인");
   });
 
   it("알 수 없는 코드는 상태값을 그대로 보여준다", () => {

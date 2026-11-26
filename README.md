@@ -47,6 +47,29 @@ npm run notify:demo    # F8 알림 흐름(등록→확인메일→확인→모�
 - 배포 URL: https://lost-and-found-delta-brown.vercel.app (Vercel)
 - GitHub: https://github.com/ho64011-cmd/Lost-and-Found
 
+### 재탐색 알림 스케줄 (F8)
+
+`vercel.json`에 크론이 등록되어 있다. 매일 09시대에 `/api/cron/rescan`이
+호출되어 확인된 구독을 재조회하고 새 후보가 있으면 메일을 보낸다.
+
+```json
+{ "crons": [{ "path": "/api/cron/rescan", "schedule": "0 9 * * *" }] }
+```
+
+동작시키려면 **Vercel 프로젝트에 `CRON_SECRET` 환경변수를 설정해야 한다.**
+설정하면 Vercel이 호출할 때 `Authorization: Bearer <CRON_SECRET>` 헤더를
+자동으로 붙여 주고, 라우트가 그 값을 검증한다. 설정하지 않으면 라우트가 모든
+요청을 401로 막아 알림이 발송되지 않는다.
+
+알아둘 점:
+- **Hobby 플랜은 크론이 하루 1회로 제한**된다. 더 자주 도는 표현식을 쓰면
+  배포 자체가 실패한다. 더 촘촘한 주기가 필요하면 GitHub Actions `schedule`로
+  같은 엔드포인트를 호출하면 된다(같은 Bearer 토큰 사용).
+- Hobby는 지정한 "시" 안의 아무 시각에 실행될 수 있다(09:00~09:59).
+- 크론은 **프로덕션 배포에서만** 실행된다. 프리뷰 배포에서는 돌지 않는다.
+- 중복/누락 실행에 견디도록 설계되어 있다 — 이미 알린 후보 ID는 다시 보내지
+  않고, 같은 주소로는 하루 3회까지만 발송한다.
+
 ## 아키텍처
 
 [docs/architecture.md](./docs/architecture.md) 참고 (LLM/코드 역할 분리, mermaid 다이어그램).

@@ -26,7 +26,10 @@ export interface SendEmailResult {
 export function describeSendFailure(status: number | undefined): string {
   if (status === 401) return "메일 서비스 API 키가 올바르지 않습니다 (RESEND_API_KEY 확인).";
   if (status === 403) {
-    return "발신 주소의 도메인이 인증되지 않았습니다 (EMAIL_FROM 확인 - 도메인 인증 전에는 onboarding@resend.dev만 쓸 수 있습니다).";
+    // 403은 두 경우에 모두 나온다: ① EMAIL_FROM의 도메인이 미인증, ②
+    // 도메인 인증 전이라 계정 소유자 외의 주소로는 보낼 수 없음. 둘 다
+    // 해결책은 도메인 인증이라 한 문장으로 안내한다.
+    return "도메인 인증이 필요합니다. 인증 전에는 발신 주소가 onboarding@resend.dev여야 하고, 받는 사람도 메일 서비스 계정 소유자 본인만 가능합니다.";
   }
   if (status === 422) return "받는 주소를 메일 서비스가 거절했습니다.";
   if (status === 429) return "메일 발송 한도를 넘었습니다. 잠시 후 다시 시도해 주세요.";

@@ -11,8 +11,13 @@ import {
 } from "@/lib/watchStore";
 import { policeSource } from "@/lib/sources/police";
 import { portalSource } from "@/lib/sources/portal";
-import { buildNewCandidatesEmail, sendEmail } from "@/lib/notify";
+import { buildNewCandidatesEmail, describeSendFailure, maskEmail, sendEmail } from "@/lib/notify";
 import { signWatchToken } from "@/lib/watchToken";
+
+// 스케줄러가 부르는 라우트는 캐시되면 안 된다. 캐시된 응답이 돌아가면 함수가
+// 실행되지 않고 로그에도 남지 않아, 알림이 조용히 멈춘다(Vercel 크론 문서의
+// 알려진 함정).
+export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
@@ -66,6 +71,11 @@ export async function GET(req: NextRequest) {
       await recordNotification(id, newRecords.map((r) => r.sourceId));
       sent++;
     } else {
+      // 실패 건수만 세면 왜 안 갔는지 알 수 없다. 스케줄러는 사람이 보고 있지
+      // 않으므로 원인을 로그에 남긴다(주소는 마스킹, F11).
+      console.error(
+        `[cron/rescan] 알림 발송 실패 to=${maskEmail(sub.email)}: ${describeSendFailure(result.status)} (${result.error})`,
+      );
       failed++;
     }
   }
