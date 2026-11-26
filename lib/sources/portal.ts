@@ -19,9 +19,11 @@ const CHANNEL = "portal_lostfund";
 export const portalSource: LostItemSource = {
   channel: CHANNEL,
   async search(_query: SearchQuery): Promise<SourceResult> {
+    // failed가 아니라 skipped다. 장애가 아니라 "아직 구현하지 않아 호출하지
+    // 않음"이므로, UI에 조회 실패로 표시되면 안 된다 (lib/sources/types.ts 참고).
     return {
       channel: CHANNEL,
-      status: "failed",
+      status: "skipped",
       records: [],
       error: "NOT_IMPLEMENTED: 포털기관 통합 서비스 근거 미확인 (portal.ts 주석 참고)",
     };

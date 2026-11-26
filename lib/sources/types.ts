@@ -16,7 +16,12 @@ export interface SearchQuery {
   // FD_LCT_CD 등)은 §6.1에서 확인 중. 확정 전까지는 이 추상 필드만 사용한다.
 }
 
-export type ChannelStatus = "ok" | "failed" | "empty";
+/**
+ * "skipped"는 아직 구현되지 않아 호출 자체를 하지 않은 채널이다. 장애를 뜻하는
+ * "failed"와 구분해야 한다 - 미구현 채널을 failed로 보고하면 모든 검색 결과에
+ * 빨간 "조회 실패" 배지가 떠서 멀쩡한 서비스가 고장난 것처럼 보인다.
+ */
+export type ChannelStatus = "ok" | "failed" | "empty" | "skipped";
 
 export interface SourceResult {
   channel: string;

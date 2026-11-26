@@ -3,7 +3,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import type { SearchQuery } from "@/lib/sources/types";
+import type { ChannelStatus, SearchQuery } from "@/lib/sources/types";
 
 export interface CandidateView {
   record: {
@@ -27,7 +27,7 @@ export interface GuideScriptView {
 
 interface ResultsScreenProps {
   candidates: CandidateView[];
-  channelStatus: Record<string, "ok" | "failed" | "empty">;
+  channelStatus: Record<string, ChannelStatus>;
   manualPlaceCount: number;
   guideScripts: GuideScriptView[];
   autoError: string | null;
@@ -44,6 +44,9 @@ const CHANNEL_STATUS_LABEL: Record<string, string> = {
   ok: "정상",
   empty: "0건",
   failed: "조회 실패",
+  // skipped는 화면에 노출하지 않지만(아래 visibleChannelStatus에서 걸러짐),
+  // 라벨이 비어 상태값이 그대로 찍히는 일이 없도록 함께 둔다.
+  skipped: "미사용",
 };
 
 function copyToClipboard(text: string) {
@@ -146,6 +149,9 @@ export function ResultsScreen({
   watchQuery,
 }: ResultsScreenProps) {
   const [tab, setTab] = useState<"auto" | "manual">("auto");
+  const visibleChannelStatus = Object.entries(channelStatus).filter(
+    ([, status]) => status !== "skipped",
+  );
 
   return (
     <div>
@@ -170,9 +176,11 @@ export function ResultsScreen({
 
       {tab === "auto" && (
         <div className="mt-4 space-y-3">
-          {Object.keys(channelStatus).length > 0 && (
+          {/* 미구현 채널(skipped)은 배지를 만들지 않는다 - 사용자에게는 존재하지
+              않는 채널이므로 상태를 보여줄 이유가 없다. */}
+          {visibleChannelStatus.length > 0 && (
             <div className="flex flex-wrap gap-2 text-xs">
-              {Object.entries(channelStatus).map(([channel, status]) => (
+              {visibleChannelStatus.map(([channel, status]) => (
                 <span
                   key={channel}
                   className={`rounded-full px-2.5 py-1 ${

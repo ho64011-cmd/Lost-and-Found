@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CaseState, Place } from "@/lib/types";
-import { buildSearchQuery, type SearchQuery } from "@/lib/sources/types";
+// 채널 상태 정의는 어댑터 쪽 단일 출처를 쓴다 (여기서 따로 선언하면
+// "skipped" 같은 값이 추가될 때 조용히 어긋난다).
+import { buildSearchQuery, type ChannelStatus, type SearchQuery } from "@/lib/sources/types";
 import { ChatPanel, type ChatMessage } from "@/components/ChatPanel";
 import { Timeline } from "@/components/Timeline";
 import { ResultsScreen, type CandidateView, type GuideScriptView } from "@/components/ResultsScreen";
 import { Logo } from "@/components/Logo";
-
-type ChannelStatus = "ok" | "failed" | "empty";
 
 interface ManualPlanView {
   place: Place;
