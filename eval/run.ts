@@ -429,6 +429,11 @@ function hit1Rate(results: RunResult[]): number {
   return average(results.map((r) => (r.hit1 ? 1 : 0)));
 }
 
+/** 검색이 0건으로 끝난 비율. 좁히기가 과했는지 보여준다. */
+function emptyRate(results: RunResult[]): number {
+  return average(results.map((r) => (r.retrievedCount === 0 ? 1 : 0)));
+}
+
 async function main() {
   const startedAt = Date.now();
   const pool = loadPool();
@@ -524,7 +529,7 @@ async function main() {
 실제 LLM 호출 수(캐시 적중 제외): ${llmCallCount}건
 건너뛴 실행(2회 재시도 후에도 LLM 구조화 출력 실패): ${errorCount}건
 모델: \`${getModel()}\` (정확한 비용은 Anthropic 콘솔에서 확인)
-대상 레코드: ${targets.length}건 (분류: ${targets.map((t) => t.keyword).join(", ")})
+대상 레코드: ${targets.length}건 (분류: ${[...new Set(targets.map((t) => t.keyword))].join(", ")})
 후보 풀 크기: ${pool.length}건
 페르소나: ${Object.keys(personas).join(", ")} (각 레코드당 3단계)
 
@@ -552,7 +557,8 @@ async function main() {
 | MRR | ${mrr(baselineResults).toFixed(3)} | ${mrr(proposedResults).toFixed(3)} |
 | 평균 검색 후보 수 (사용자가 훑어야 할 범위) | ${average(baselineResults.map((r) => r.retrievedCount)).toFixed(1)}건 | ${average(proposedResults.map((r) => r.retrievedCount)).toFixed(1)}건 |
 | 평균 질문 턴 수 | 1.0 (정의상 단발) | ${average(proposedResults.map((r) => r.turns)).toFixed(2)} |
-| 가설 축소율 | 해당 없음 | ${(average(scopeReductions) * 100).toFixed(1)}% |
+| 검색 0건 비율 (지역으로 좁히다 비는 경우) | ${(emptyRate(baselineResults) * 100).toFixed(1)}% | ${(emptyRate(proposedResults) * 100).toFixed(1)}% |
+| 대화 중 장소 가설 수 변화 | 해당 없음 | ${(average(scopeReductions) * 100).toFixed(1)}% (음수 = 대화로 가설이 늘어남) |
 
 > Hit@5는 후보 풀이 좁으면 양쪽 모두 쉽게 100%가 되어 변별력이 없다(이전 리포트가
 > 실제로 그랬다). 그래서 **Hit@1과 검색 후보 수**를 주지표로 본다.
@@ -604,9 +610,12 @@ ${
 
 - 시뮬레이션 사용자는 실제 사용자와 다르다. LLM이 "기억이 흐린 사용자"를 연기한 것이며, 실제 사람의 망각 패턴과는 차이가 있을 수 있다.
 - 정답 레코드가 실제 공공데이터포털의 습득물이므로, 평가 시점 이후 데이터가 갱신되면 재현 시 다른 후보 풀이 수집될 수 있다.
-- 표본이 8건으로 작아 통계적 신뢰도는 제한적이다. 시간이 허용되면 PRD 권장대로 30~50건까지 확장할 수 있다(이 스크립트는 \`TARGET_CATEGORIES\`만 늘리면 그대로 확장 가능).
+- 표본 ${targets.length}건 × 3페르소나 × 2방식 기준이다. \`EVAL_PER_CATEGORY\`로 분류당 개수를, \`EVAL_CATEGORIES\`로 분류를 조절할 수 있다.
+- **proposed 쪽 실행 ${errorCountByArm.proposed}건이 LLM 구조화 출력 실패로 제외됐다.** 제외된 조합이 어려운 사례에 몰려 있었다면 proposed 수치가 그만큼 낙관적으로 보일 수 있다(baseline은 턴이 1회뿐이라 실패가 거의 없다).
+- **proposed는 지역으로 좁히다가 0건이 되는 경우가 있다.** 이때는 정답을 후보에서 놓치므로 실패로 집계된다 - 위 "검색 0건 비율" 참고. 실제 앱에서는 이 경우 빈 화면 대신 다음 행동(직접 문의·포털 검색·알림 등록)을 안내한다.
 - rank/place 점수는 보관 경찰서명 기준이라, 실제 분실 장소(카페·지하철 등)와 문자열이 일치하지 않는 경우가 많아 place 점수가 낮게 나오는 경향이 있다(F6 attr/time 점수가 주로 기여).
-- 후보 풀을 분류별로 좁혀 채점한 평가 설계상, baseline과 proposed의 Hit@5/MRR 차이가 거의 드러나지 않았다(위 "결과 해석" 참고). 이 평가는 "물건 속성 매칭" 능력은 검증하지만 "장소 재구성"이 주는 이득은 충분히 측정하지 못한다 — 이것이 가장 중요한 한계다.
+- 검색 재현은 고정된 레코드 풀 위에서 이뤄진다(실시간 API 호출이 아님). 질의 생성과 지역 해석은 프로덕션 코드를 그대로 쓰지만, 공공 API 서버의 실제 매칭 규칙과 100% 같다고는 보장할 수 없다.
+- 정답 지역을 보관처 이름에서 역산해 고정했다(\`regionFromStoragePlace\`). "잃어버린 동네의 관할서에 보관된다"는 전제를 깐 것이며, 실제로는 다른 관할로 인계되는 경우도 있다.
 `;
 
   writeFileSync(join(process.cwd(), "docs", "eval-report.md"), report);
