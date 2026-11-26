@@ -66,6 +66,68 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
+// 경찰청 유실물 포털. 이 앱이 쓰는 API의 이미지 URL이
+// minwon24.police.go.kr/lost112/... 로 내려오는 것으로 확인된 공식 포털이다.
+// 내부 상세 경로는 바뀔 수 있어 루트만 링크한다.
+const LOST112_URL = "https://www.lost112.go.kr";
+
+/**
+ * 자동 탐색 결과가 0건일 때 보여주는 "다음 행동" 안내.
+ *
+ * 예전에는 "직접 문의 필요 탭을 확인해 주세요"라고만 했는데, 그 탭도 비어
+ * 있는 경우가 많아 사용자가 아무것도 할 수 없는 막다른 길이 됐다
+ * (PRD §2 "결과가 없어도 사용자가 다음 행동을 얻을 것").
+ */
+function NoResultsGuide({ region }: { region?: string }) {
+  return (
+    <div className="rounded-3xl bg-white p-5 shadow-card">
+      <p className="font-medium text-gray-900">
+        {region
+          ? `'${region}' 근처 보관처에서는 아직 등록된 습득물이 없어요.`
+          : "조건에 맞는 후보를 아직 찾지 못했어요."}
+      </p>
+      <p className="mt-1 text-xs text-gray-500">
+        없다고 끝난 게 아니에요. 습득물은 보통 발견 후 며칠이 지나야 등록돼요.
+      </p>
+
+      <p className="mt-4 text-xs font-medium uppercase tracking-wide text-violet-400">
+        지금 해볼 수 있는 것
+      </p>
+      <ol className="mt-2 space-y-2 text-sm text-gray-700">
+        <li>
+          <span className="font-medium">1. 잃어버린 장소에 먼저 전화해 보세요.</span>
+          <br />
+          <span className="text-gray-500">
+            역 고객센터·매장·버스 회사에 며칠 보관했다가 경찰로 넘기는 경우가 많아, 아직
+            그곳에 있을 가능성이 큽니다.
+          </span>
+        </li>
+        <li>
+          <span className="font-medium">2. 경찰청 유실물 포털에서 직접 찾아보기</span>
+          <br />
+          <a
+            href={LOST112_URL}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="text-violet-600 underline underline-offset-2 hover:text-violet-700"
+          >
+            lost112.go.kr 열기
+          </a>
+          <span className="text-gray-500"> — 이 서비스가 조회하는 원본 데이터입니다.</span>
+        </li>
+        <li>
+          <span className="font-medium">3. 아래에서 알림을 켜 두세요.</span>
+          <br />
+          <span className="text-gray-500">
+            새로 등록되는 습득물을 매일 다시 확인해, 조건에 맞는 게 올라오면 메일로 알려
+            드려요.
+          </span>
+        </li>
+      </ol>
+    </div>
+  );
+}
+
 function NotifyCard({ watchQuery }: { watchQuery: SearchQuery }) {
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "done" | "error">("idle");
@@ -202,10 +264,7 @@ export function ResultsScreen({
           )}
 
           {candidates.length === 0 && !autoError && (
-            <p className="rounded-2xl bg-white p-4 text-sm text-gray-500 shadow-card">
-              조건에 맞는 후보를 찾지 못했어요. &quot;직접 문의 필요&quot; 탭에서 안내를 확인해
-              주세요.
-            </p>
+            <NoResultsGuide region={watchQuery.regionCode} />
           )}
 
           {candidates.map((c) => (
@@ -241,9 +300,16 @@ export function ResultsScreen({
             <p className="rounded-2xl bg-red-50 p-3 text-sm text-red-600 shadow-sm">{manualError}</p>
           )}
           {guideScripts.length === 0 && !manualError && (
-            <p className="rounded-2xl bg-white p-4 text-sm text-gray-500 shadow-card">
-              직접 문의가 필요한 장소가 없어요.
-            </p>
+            <div className="rounded-2xl bg-white p-4 text-sm shadow-card">
+              <p className="text-gray-700">
+                따로 문의 안내를 만들 장소가 없어요. 말씀하신 곳은 모두 자동 탐색으로
+                확인했습니다.
+              </p>
+              <p className="mt-1 text-xs text-gray-500">
+                찾는 물건이 안 보이면 &quot;자동 탐색 결과&quot; 탭의 안내를 따라 잃어버린
+                장소에 직접 연락해 보세요.
+              </p>
+            </div>
           )}
           {guideScripts.map((g) => (
             <div key={g.placeLabel} className="rounded-3xl bg-white p-4 shadow-card">
