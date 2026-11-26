@@ -9,9 +9,19 @@ import type { CaseState, ItemAttributes, LostItemRecord, Place, TimeWindow } fro
 import { applyExtraction, summarizeStateForPrompt } from "@/lib/core/state";
 import { MAX_TURNS, shouldStopAsking } from "@/lib/core/decide";
 import { selectQuestion } from "@/lib/core/question";
+import { nextFixedQuestion } from "@/lib/core/ask";
 import { ROUTING_THRESHOLD } from "@/config/routing";
+import { MAX_CANDIDATES_FOR_SCORING } from "@/lib/core/search";
 import { rankCandidates, type RankInput } from "@/lib/core/rank";
-import { callStructured, extractCaseUpdate, generateCandidateQuestions, scoreCandidateAttributes } from "@/lib/llm";
+import { buildSearchQuery } from "@/lib/sources/types";
+import { retrieveFromPool } from "./retrieval";
+import {
+  callStructured,
+  extractCaseUpdate,
+  generateCandidateQuestions,
+  getModel,
+  scoreCandidateAttributes,
+} from "@/lib/llm";
 import { TrueStorySchema, UserReplySchema, type TrueStory } from "./schemas";
 import { cached } from "./cache";
 
@@ -30,7 +40,11 @@ interface RunResult {
   persona: string;
   arm: "baseline" | "proposed";
   hit: boolean;
-  rank: number | null; // 1-indexed, null이면 풀 안에 없음(이론상 발생 안 함)
+  /** 1위로 맞혔는지. Hit@5는 풀이 좁으면 쉽게 천장에 붙어 변별력이 없다. */
+  hit1: boolean;
+  rank: number | null; // 1-indexed, null이면 검색 결과에 없음
+  /** 검색이 돌려준 후보 수 = 사용자가 훑어야 할 범위. */
+  retrievedCount: number;
   turns: number;
   initialPlaceCount: number | null;
   finalPlaceCount: number | null;
@@ -90,11 +104,20 @@ function matchesKeyword(record: LostItemRecord, keyword: string): boolean {
   return (record.category ?? "").includes(keyword) || record.name.includes(keyword);
 }
 
+/**
+ * 분류별로 대상 레코드를 고른다. EVAL_PER_CATEGORY로 분류당 개수를 늘려
+ * 표본을 키울 수 있고(PRD 권장 30~50건), EVAL_CATEGORIES로 분류를 좁혀
+ * 적은 비용으로 연기 테스트를 할 수 있다.
+ */
 function pickTargets(pool: LostItemRecord[]): Target[] {
+  const only = process.env.EVAL_CATEGORIES?.split(",").map((s) => s.trim()).filter(Boolean);
+  const keywords = only?.length ? only : TARGET_CATEGORIES;
+  const perCategory = Number(process.env.EVAL_PER_CATEGORY ?? "1");
+
   const targets: Target[] = [];
-  for (const keyword of TARGET_CATEGORIES) {
-    const match = pool.find((r) => matchesKeyword(r, keyword));
-    if (match) targets.push({ record: match, keyword });
+  for (const keyword of keywords) {
+    const matches = pool.filter((r) => matchesKeyword(r, keyword)).slice(0, perCategory);
+    for (const record of matches) targets.push({ record, keyword });
   }
   return targets;
 }
@@ -108,16 +131,72 @@ function categoryPool(pool: LostItemRecord[], keyword: string): LostItemRecord[]
   return pool.filter((r) => matchesKeyword(r, keyword));
 }
 
+/** 문자열에서 32비트 시드. 같은 대상이면 늘 같은 순서가 나오도록 한다. */
+function seedFrom(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/**
+ * 후보 순서를 섞는다. pickTargets가 "분류에 맞는 첫 레코드"를 대상으로 고르기
+ * 때문에, 섞지 않으면 정답이 항상 풀의 맨 앞에 온다. 채점은 상위 30건만 하므로
+ * (프로덕션과 동일) 정답이 늘 채점 대상에 포함되어 baseline이 거저 맞히는
+ * 편향이 생긴다 - 실제 API는 최신순이라 정답 위치가 임의적이다.
+ *
+ * 시드를 고정해 실행할 때마다 같은 순서가 나오게 한다(재현성).
+ */
+function shuffleDeterministic<T>(items: T[], seedText: string): T[] {
+  const out = [...items];
+  let state = seedFrom(seedText) || 1;
+  const next = () => {
+    // mulberry32
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(next() * (i + 1));
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
+}
+
+/**
+ * 보관처 이름에서 "그 물건을 잃어버린 동네"를 코드로 만든다.
+ * "신당지구대" -> "신당", "서울광진경찰서" -> "서울광진".
+ *
+ * 왜 LLM에 맡기지 않는가: 지역을 LLM이 지어내면 그 이름이 실제 보관처 문자열과
+ * 겹치지 않는 일이 잦고("인천서부경찰서"인데 이야기는 "청량리"), 그러면 지역을
+ * 제대로 알아낸 쪽이 오히려 후보에서 정답을 지워 버리는 잘못된 평가가 된다.
+ * 현실에서도 신당동에서 잃어버리면 신당지구대로 가므로, 이 대응을 결정론적으로
+ * 고정하는 편이 더 충실한 시뮬레이션이다.
+ */
+export function regionFromStoragePlace(storagePlace: string | undefined): string {
+  const name = (storagePlace ?? "").trim();
+  if (!name) return "";
+  const cut = name.search(/(경찰서|지구대|파출소|치안센터)/);
+  return (cut > 0 ? name.slice(0, cut) : name).trim();
+}
+
 async function synthesizeTrueStory(record: LostItemRecord): Promise<TrueStory> {
-  return cached("true-story", { sourceId: record.sourceId }, async () => {
+  const region = regionFromStoragePlace(record.storagePlace);
+  return cached("true-story", { sourceId: record.sourceId, region }, async () => {
     llmCallCount++;
-    return callStructured({
+    const story = await callStructured({
       system: loadPrompt("true-story.md"),
-      userMessage: `물품명: ${record.name}\n분류: ${record.category ?? "?"}\n색상: ${record.color ?? "?"}\n습득일: ${record.foundDate ?? "?"}\n보관처: ${record.storagePlace ?? "?"}\n설명: ${record.description ?? "?"}`,
+      userMessage: `물품명: ${record.name}\n분류: ${record.category ?? "?"}\n색상: ${record.color ?? "?"}\n습득일: ${record.foundDate ?? "?"}\n보관처: ${record.storagePlace ?? "?"}\n설명: ${record.description ?? "?"}\n\n[반드시 지킬 것] region은 "${region}"으로 하고, route의 장소들도 그 동네 안에 있는 것으로 지어내세요.`,
       schema: TrueStorySchema,
       toolName: "synthesize_true_story",
       toolDescription: "평가용 참 이야기(이동경로, 분실시간, 물건속성)를 합성한다.",
     });
+    // 정답 지역은 코드가 정한다. LLM이 다르게 적었더라도 덮어쓴다.
+    return { ...story, region };
   });
 }
 
@@ -137,7 +216,7 @@ async function simulateUserReply(
       llmCallCount++;
       const result = await callStructured({
         system: loadPrompt("user-sim.md"),
-        userMessage: `[혼동 정도: ${personaInfo.label}] ${personaInfo.description}\n\n참 이야기(정답, 당신만 아는 내용):\n${JSON.stringify(trueStory)}\n\n지금까지 대화 요약:\n${conversationSummary}\n\nAI의 질문: ${lastQuestion}`,
+        userMessage: `[혼동 정도: ${personaInfo.label}] ${personaInfo.description}\n\n참 이야기(정답, 당신만 아는 내용):\n${JSON.stringify(trueStory)}\n\n현재 턴: ${turnIndex === 0 ? "첫 발화 (규칙 5 적용 - 동네·역 이름은 말하지 않는다)" : `${turnIndex + 1}번째 발화`}\n\n지금까지 대화 요약:\n${conversationSummary}\n\nAI의 질문: ${lastQuestion}`,
         schema: UserReplySchema,
         toolName: "simulate_user_reply",
         toolDescription: "혼동 정도에 맞춰 사용자인 척 다음 발화를 생성한다.",
@@ -162,9 +241,11 @@ async function scorePool(
   pool: LostItemRecord[],
   item: ItemAttributes,
 ): Promise<Map<string, { attrScore: number; rationale: string }>> {
+  // 검색이 0건이면 채점할 게 없다. LLM을 부르면 비용만 나가고 스키마도 깨진다.
+  if (pool.length === 0) return new Map();
   const attrScores = await scoreCandidateAttributes(
     item,
-    pool.map((r) => ({
+    pool.slice(0, MAX_CANDIDATES_FOR_SCORING).map((r) => ({
       sourceId: r.sourceId,
       name: r.name,
       category: r.category,
@@ -182,15 +263,15 @@ function rankAndLocate(
   places: Place[],
   lostDate: TimeWindow | undefined,
   targetSourceId: string,
-): { hit: boolean; rank: number | null } {
+): { hit: boolean; hit1: boolean; rank: number | null } {
   const inputs: RankInput[] = pool.map((record) => {
     const scored = scoreMap.get(record.sourceId);
     return { record, attrScore: scored?.attrScore ?? 0, rationale: scored?.rationale ?? "" };
   });
   const ranked = rankCandidates(inputs, places, lostDate);
   const idx = ranked.findIndex((c) => c.record.sourceId === targetSourceId);
-  if (idx === -1) return { hit: false, rank: null };
-  return { hit: idx < 5, rank: idx + 1 };
+  if (idx === -1) return { hit: false, hit1: false, rank: null };
+  return { hit: idx < 5, hit1: idx === 0, rank: idx + 1 };
 }
 
 async function runBaseline(
@@ -218,8 +299,16 @@ async function runBaseline(
   );
 
   const place = buildBaselinePlace(state);
-  const scoreMap = await scorePool(pool, state.item);
-  const { hit, rank } = rankAndLocate(pool, scoreMap, [place], state.lostDate, record.sourceId);
+  // 첫 발화 하나로 만든 질의로 검색한다. 보통 지역 단서가 없어 전국이 걸린다.
+  const retrieved = retrieveFromPool(pool, buildSearchQuery(state));
+  const scoreMap = await scorePool(retrieved.records, state.item);
+  const { hit, hit1, rank } = rankAndLocate(
+    retrieved.records,
+    scoreMap,
+    [place],
+    state.lostDate,
+    record.sourceId,
+  );
 
   return {
     recordId: record.sourceId,
@@ -227,7 +316,9 @@ async function runBaseline(
     persona: personaKey,
     arm: "baseline",
     hit,
+    hit1,
     rank,
+    retrievedCount: retrieved.records.length,
     turns: 1,
     initialPlaceCount: null,
     finalPlaceCount: null,
@@ -265,24 +356,45 @@ async function runProposed(
 
     if (shouldStopAsking(state, extraction.userWantsSearchNow)) break;
 
-    const candidateQs = await generateCandidateQuestions(state);
-    llmCallCount++;
-    const selection = selectQuestion(state, candidateQs.questions);
-    if (!selection) break;
-
-    state = {
-      ...state,
-      asked: [
-        ...state.asked,
-        { id: `q${state.turn}`, text: selection.question.text, reason: selection.question.reason },
-      ],
-    };
-    lastQuestion = selection.question.text;
+    // 프로덕션과 같은 질문 정책을 쓴다(lib/core/ask.ts). 예전에는 평가가 이
+    // 루프를 따로 구현하면서 고정 질문을 빠뜨려, 에이전트가 지역을 끝까지
+    // 묻지 않았다 - 정작 측정하려던 능력이 평가에서 빠져 있었다.
+    const fixed = nextFixedQuestion(state);
+    let questionText: string;
+    if (fixed) {
+      questionText = fixed.text;
+      state = {
+        ...state,
+        asked: [...state.asked, { id: `q${state.turn}`, text: fixed.text, reason: fixed.reason }],
+      };
+    } else {
+      const candidateQs = await generateCandidateQuestions(state);
+      llmCallCount++;
+      const selection = selectQuestion(state, candidateQs.questions);
+      if (!selection) break;
+      questionText = selection.question.text;
+      state = {
+        ...state,
+        asked: [
+          ...state.asked,
+          { id: `q${state.turn}`, text: selection.question.text, reason: selection.question.reason },
+        ],
+      };
+    }
+    lastQuestion = questionText;
   }
 
   const finalPlaceCount = state.places.filter((p) => p.weight >= ROUTING_THRESHOLD).length;
-  const scoreMap = await scorePool(pool, state.item);
-  const { hit, rank } = rankAndLocate(pool, scoreMap, state.places, state.lostDate, record.sourceId);
+  // 대화로 모은 상태로 질의를 만든다. 지역을 알아냈다면 관할로 좁혀진다.
+  const retrieved = retrieveFromPool(pool, buildSearchQuery(state));
+  const scoreMap = await scorePool(retrieved.records, state.item);
+  const { hit, hit1, rank } = rankAndLocate(
+    retrieved.records,
+    scoreMap,
+    state.places,
+    state.lostDate,
+    record.sourceId,
+  );
 
   return {
     recordId: record.sourceId,
@@ -290,7 +402,9 @@ async function runProposed(
     persona: personaKey,
     arm: "proposed",
     hit,
+    hit1,
     rank,
+    retrievedCount: retrieved.records.length,
     turns,
     initialPlaceCount,
     finalPlaceCount,
@@ -310,6 +424,11 @@ function hitRate(results: RunResult[]): number {
   return average(results.map((r) => (r.hit ? 1 : 0)));
 }
 
+/** 1위 적중률. 풀이 좁으면 Hit@5는 쉽게 포화되므로 이쪽을 주지표로 본다. */
+function hit1Rate(results: RunResult[]): number {
+  return average(results.map((r) => (r.hit1 ? 1 : 0)));
+}
+
 async function main() {
   const startedAt = Date.now();
   const pool = loadPool();
@@ -321,7 +440,7 @@ async function main() {
   const results: RunResult[] = [];
 
   for (const { record, keyword } of targets) {
-    const subPool = categoryPool(pool, keyword);
+    const subPool = shuffleDeterministic(categoryPool(pool, keyword), record.sourceId);
     console.log(`\n=== ${record.name} (${record.sourceId}) — 후보 ${subPool.length}건 ===`);
     const trueStory = await synthesizeTrueStory(record);
 
@@ -357,18 +476,26 @@ async function main() {
     .filter((r) => r.initialPlaceCount && r.initialPlaceCount > 0)
     .map((r) => (r.initialPlaceCount! - r.finalPlaceCount!) / r.initialPlaceCount!);
 
-  const byPersona: Record<string, { baselineHit: number; proposedHit: number }> = {};
+  const byPersona: Record<
+    string,
+    { baselineHit: number; proposedHit: number; baselineHit1: number; proposedHit1: number }
+  > = {};
   for (const key of Object.keys(personas)) {
+    const b = baselineResults.filter((r) => r.persona === key);
+    const p = proposedResults.filter((r) => r.persona === key);
     byPersona[key] = {
-      baselineHit: hitRate(baselineResults.filter((r) => r.persona === key)),
-      proposedHit: hitRate(proposedResults.filter((r) => r.persona === key)),
+      baselineHit: hitRate(b),
+      proposedHit: hitRate(p),
+      baselineHit1: hit1Rate(b),
+      proposedHit1: hit1Rate(p),
     };
   }
 
   const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
 
   // CSV
-  const csvHeader = "recordId,category,persona,arm,hit,rank,turns,initialPlaceCount,finalPlaceCount";
+  const csvHeader =
+    "recordId,category,persona,arm,hit,hit1,rank,retrievedCount,turns,initialPlaceCount,finalPlaceCount";
   const csvRows = results.map((r) =>
     [
       r.recordId,
@@ -376,7 +503,9 @@ async function main() {
       r.persona,
       r.arm,
       r.hit ? 1 : 0,
+      r.hit1 ? 1 : 0,
       r.rank ?? "",
+      r.retrievedCount,
       r.turns,
       r.initialPlaceCount ?? "",
       r.finalPlaceCount ?? "",
@@ -394,31 +523,48 @@ async function main() {
 소요 시간: ${elapsedSec}초
 실제 LLM 호출 수(캐시 적중 제외): ${llmCallCount}건
 건너뛴 실행(2회 재시도 후에도 LLM 구조화 출력 실패): ${errorCount}건
-모델: \`${process.env.LLM_MODEL ?? "claude-haiku-4-5-20251001"}\` (정확한 비용은 Anthropic 콘솔에서 확인)
+모델: \`${getModel()}\` (정확한 비용은 Anthropic 콘솔에서 확인)
 대상 레코드: ${targets.length}건 (분류: ${targets.map((t) => t.keyword).join(", ")})
 후보 풀 크기: ${pool.length}건
 페르소나: ${Object.keys(personas).join(", ")} (각 레코드당 3단계)
 
-> 표본 규모 안내: 시간/비용 제약으로 대상 레코드를 8건으로 축소했다(PRD 권장 30~50건).
 > 재현 방법은 README 참고 — \`npm run eval:collect\` 후 \`npm run eval\`.
+
+## 두 방식이 다른 지점
+
+두 방식 모두 **같은 레코드 풀에서 같은 랭킹 가중치로** 검색한다. 차이는 딱 하나,
+**검색 질의를 무엇으로 만드는가**다.
+
+- **Baseline**: 첫 발화 하나에서 뽑은 조건으로 1회 검색. 보통 지역 단서가 없어
+  전국이 걸린다.
+- **Proposed**: 대화로 모은 상태(물건 속성 + 지역)로 검색. 지역을 알아내면 관할
+  보관처로 좁혀진다.
+
+검색 재현은 실제 어댑터와 같은 규칙을 쓴다(\`eval/retrieval.ts\` — 질의 생성과
+지역 해석은 프로덕션 코드를 그대로 호출한다).
 
 ## 핵심 지표
 
 | 지표 | Baseline (키워드 1회 검색) | Proposed (대화 재구성, 최대 ${MAX_TURNS}턴) |
 |---|---|---|
+| **Hit@1** | ${(hit1Rate(baselineResults) * 100).toFixed(1)}% | ${(hit1Rate(proposedResults) * 100).toFixed(1)}% |
 | Hit@5 | ${(hitRate(baselineResults) * 100).toFixed(1)}% | ${(hitRate(proposedResults) * 100).toFixed(1)}% |
 | MRR | ${mrr(baselineResults).toFixed(3)} | ${mrr(proposedResults).toFixed(3)} |
+| 평균 검색 후보 수 (사용자가 훑어야 할 범위) | ${average(baselineResults.map((r) => r.retrievedCount)).toFixed(1)}건 | ${average(proposedResults.map((r) => r.retrievedCount)).toFixed(1)}건 |
 | 평균 질문 턴 수 | 1.0 (정의상 단발) | ${average(proposedResults.map((r) => r.turns)).toFixed(2)} |
-| 탐색 범위 축소율 | 해당 없음 | ${(average(scopeReductions) * 100).toFixed(1)}% |
+| 가설 축소율 | 해당 없음 | ${(average(scopeReductions) * 100).toFixed(1)}% |
 
-## 혼동 정도별 Hit@5
+> Hit@5는 후보 풀이 좁으면 양쪽 모두 쉽게 100%가 되어 변별력이 없다(이전 리포트가
+> 실제로 그랬다). 그래서 **Hit@1과 검색 후보 수**를 주지표로 본다.
+
+## 혼동 정도별 Hit@1
 
 | 페르소나 | Baseline | Proposed |
 |---|---|---|
 ${Object.entries(byPersona)
   .map(
     ([key, v]) =>
-      `| ${personas[key]!.label} | ${(v.baselineHit * 100).toFixed(1)}% | ${(v.proposedHit * 100).toFixed(1)}% |`,
+      `| ${personas[key]!.label} | ${(v.baselineHit1 * 100).toFixed(1)}% | ${(v.proposedHit1 * 100).toFixed(1)}% |`,
   )
   .join("\n")}
 

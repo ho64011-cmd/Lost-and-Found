@@ -14,7 +14,30 @@ export const REGION_SUFFIXES = ["역", "구", "시", "읍", "면", "동", "리",
  * ("강남역" -> "강남"은 인정, "택시"는 "시"로 끝나지만 나머지가 "택" 1글자뿐이라
  * 제외 — 그렇지 않으면 "택시"를 지역명으로 오인한다).
  */
+/**
+ * 접미사로 끝나지만 지역명이 아닌 일반 장소 단어. 이런 말을 지역으로 오인하면
+ * 두 가지가 한꺼번에 망가진다 - 쓸모없는 키워드로 조회하느라 한 번을 낭비하고,
+ * "구체적 지역을 말했다"로 판정되어 못 찾았을 때 전국으로 넓히지도 못한다
+ * (실제로 "지하철역"이 지역으로 잡혀 0건이 되는 것을 평가 중에 발견했다).
+ */
+const GENERIC_PLACE_WORDS = new Set([
+  "지하철역",
+  "전철역",
+  "기차역",
+  "버스정류장",
+  "정류장",
+  "고속도로",
+  "지하도",
+  "지하차도",
+  "횡단보도",
+  "주차장",
+  "교차로",
+  "사거리",
+  "터미널",
+]);
+
 function isSpecificToken(token: string): boolean {
+  if (GENERIC_PLACE_WORDS.has(token)) return false;
   return REGION_SUFFIXES.some((suf) => token.length - suf.length >= 2 && token.endsWith(suf));
 }
 

@@ -21,7 +21,8 @@ import {
 // 512토큰(Haiku 4.5는 4096토큰)이라 아래 프롬프트 캐싱이 실제로 적용된다.
 const DEFAULT_MODEL = "claude-haiku-5-5";
 
-function getModel(): string {
+/** 평가 리포트가 "실제로 쓴 모델"을 적을 수 있도록 내보낸다. */
+export function getModel(): string {
   return process.env.LLM_MODEL ?? DEFAULT_MODEL;
 }
 
@@ -203,7 +204,11 @@ export async function scoreCandidateAttributes(
     schema: AttrScoresSchema,
     toolName: "score_candidates",
     toolDescription: "사용자가 설명한 물건과 각 후보의 속성 일치도(0~1)와 근거를 배치로 평가한다.",
-    maxTokens: 2048,
+    // 후보 수에 비례해 잡는다. 고정값(2048)으로 두면 후보가 많을 때 출력이
+    // 중간에서 잘려 JSON이 깨지고, 스키마 검증 실패 -> 재시도 -> 또 실패로
+    // 이어진다(후보 30건을 채점하면서 대량 실패로 드러났다).
+    // 1건당 sourceId + 점수 + 근거(최대 200자)로 대략 150토큰을 잡는다.
+    maxTokens: Math.min(8192, 512 + candidates.length * 150),
   });
 }
 

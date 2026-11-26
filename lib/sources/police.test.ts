@@ -64,6 +64,13 @@ describe("buildLocationCandidates", () => {
     expect(result.hasSpecificLocation).toBe(false);
   });
 
+  it("'지하철역'처럼 접미사로 끝나는 일반 명사는 지역으로 오인하지 않는다 (회귀 방지)", () => {
+    // "역"으로 끝난다고 지역으로 치면, 못 찾았을 때 전국으로 넓히지도 못해
+    // 0건이 된다. 평가 중 실제로 발생했던 문제.
+    const result = buildLocationCandidates({ placeLabels: ["지하철역", "버스정류장"] });
+    expect(result.hasSpecificLocation).toBe(false);
+  });
+
   it("'강남역'처럼 역/구/동 접미사로 끝나는 장소 라벨은 구체적 지역으로 취급한다", () => {
     const result = buildLocationCandidates({ placeLabels: ["강남역", "카페"] });
     expect(result.candidates).toEqual(["강남역", "강남", "카페"]);

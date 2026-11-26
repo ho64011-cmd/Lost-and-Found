@@ -15,8 +15,11 @@ const SOURCES: Record<SearchChannel, LostItemSource> = {
   portal_lostfund: portalSource,
 };
 
-/** LLM 배치 채점 비용/지연을 제한하기 위한 후보 상한. */
-const MAX_CANDIDATES_FOR_SCORING = 30;
+/**
+ * LLM 배치 채점 비용/지연을 제한하기 위한 후보 상한. 평가 하네스도 같은 값을
+ * 써야 실제 동작과 같은 조건이 된다(eval/run.ts).
+ */
+export const MAX_CANDIDATES_FOR_SCORING = 30;
 
 export interface SearchExecutionResult {
   candidates: RankedCandidate[];
