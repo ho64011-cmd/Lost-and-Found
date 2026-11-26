@@ -5,6 +5,14 @@ import { z } from "zod";
 import { createSubscription } from "@/lib/watchStore";
 import { signWatchToken } from "@/lib/watchToken";
 import { buildConfirmationEmail, describeSendFailure, maskEmail, sendEmail } from "@/lib/notify";
+import { checkRateLimit, clientIp, describeRetryAfter } from "@/lib/rateLimit";
+
+// 한 IP가 짧은 시간에 여러 주소로 확인 메일을 뿌리는 것을 막는다.
+const WATCH_PER_IP = { limit: 5, windowSeconds: 10 * 60 };
+// 같은 주소를 표적으로 여러 IP에서 반복 등록하는 것(메일 폭탄)을 막는다.
+// 확인 메일이 스팸함으로 갔을 때 사용자가 몇 번 다시 시도하는 건 정상이라,
+// 너무 조이면 정상 사용자가 하루 묶인다.
+const WATCH_PER_EMAIL = { limit: 5, windowSeconds: 24 * 60 * 60 };
 
 const QueryJsonSchema = z.object({
   dateFrom: z.string().optional(),
@@ -32,8 +40,26 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "요청 형식이 올바르지 않습니다." }, { status: 400 });
   }
 
+  // 메일을 실제로 보내기 전에 막아야 의미가 있다. 주소는 소문자로 정규화해
+  // 대소문자만 바꿔 우회하는 것을 막는다.
+  const targetEmail = parsed.data.email.trim().toLowerCase();
+  const [byIp, byEmail] = await Promise.all([
+    checkRateLimit(`watch:ip:${clientIp(req)}`, WATCH_PER_IP.limit, WATCH_PER_IP.windowSeconds),
+    checkRateLimit(`watch:email:${targetEmail}`, WATCH_PER_EMAIL.limit, WATCH_PER_EMAIL.windowSeconds),
+  ]);
+  if (!byIp.allowed || !byEmail.allowed) {
+    const blocked = byIp.allowed ? byEmail : byIp;
+    return NextResponse.json(
+      {
+        error: "알림 등록 요청이 너무 많아요.",
+        detail: describeRetryAfter(blocked.resetSeconds),
+      },
+      { status: 429 },
+    );
+  }
+
   try {
-    const sub = await createSubscription(parsed.data.email, parsed.data.queryJson);
+    const sub = await createSubscription(targetEmail, parsed.data.queryJson);
     const token = signWatchToken(sub.id, "confirm");
     const baseUrl = process.env.NEXT_PUBLIC_SITE_URL ?? new URL(req.url).origin;
     const confirmUrl = `${baseUrl}/api/watch/${sub.id}/confirm?token=${token}`;

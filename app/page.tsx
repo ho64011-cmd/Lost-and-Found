@@ -22,6 +22,8 @@ interface ChatApiResponse {
   question?: { text: string; reason: string };
   done: boolean;
   error?: string;
+  /** 오류 원인 한 줄 (예: 요청 제한까지 남은 시간). */
+  detail?: string;
 }
 
 interface PlanApiResponse {
@@ -116,7 +118,11 @@ export default function Home() {
       }
       const data = (await res.json()) as ChatApiResponse;
       if (!res.ok) {
-        setChatError(data.error ?? "오류가 발생했어요. 다시 시도해 주세요.");
+        setChatError(
+          [data.error ?? "오류가 발생했어요. 다시 시도해 주세요.", data.detail]
+            .filter(Boolean)
+            .join(" "),
+        );
         return false;
       }
       updateCaseState(data.state);

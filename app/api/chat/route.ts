@@ -9,6 +9,12 @@ import { extractCaseUpdate, generateCandidateQuestions, LLMOutputError } from "@
 import { applyExtraction, summarizeStateForPrompt } from "@/lib/core/state";
 import { hasMinimalItemInfo, locationDetailGap, shouldStopAsking } from "@/lib/core/decide";
 import { isAlreadyAsked, selectQuestion } from "@/lib/core/question";
+import { checkRateLimit, clientIp, describeRetryAfter } from "@/lib/rateLimit";
+
+// 호출마다 LLM 비용이 나가므로 상한을 둔다. 한 번의 분실물 대화가 최대 6턴
+// (§4 F3)이라, 10분에 40회면 정상 사용자가 여러 번 처음부터 다시 해도 걸리지
+// 않으면서 자동화된 남용은 막는 수준이다.
+const CHAT_PER_IP = { limit: 40, windowSeconds: 10 * 60 };
 
 const RequestSchema = z.object({
   state: CaseStateSchema,
@@ -93,6 +99,22 @@ export async function POST(req: NextRequest) {
   const parsed = RequestSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "요청 형식이 올바르지 않습니다." }, { status: 400 });
+  }
+
+  // LLM을 부르기 전에 막는다.
+  const limited = await checkRateLimit(
+    `chat:ip:${clientIp(req)}`,
+    CHAT_PER_IP.limit,
+    CHAT_PER_IP.windowSeconds,
+  );
+  if (!limited.allowed) {
+    return NextResponse.json(
+      {
+        error: "요청이 너무 많아요.",
+        detail: describeRetryAfter(limited.resetSeconds),
+      },
+      { status: 429 },
+    );
   }
 
   const state = parsed.data.state as CaseState;
