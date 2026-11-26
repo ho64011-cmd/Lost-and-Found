@@ -9,6 +9,7 @@ import { ChatPanel, type ChatMessage } from "@/components/ChatPanel";
 import { Timeline } from "@/components/Timeline";
 import { ResultsScreen, type CandidateView, type GuideScriptView } from "@/components/ResultsScreen";
 import { Logo } from "@/components/Logo";
+import { BRAND_NAME } from "@/config/brand";
 
 interface ManualPlanView {
   place: Place;
@@ -237,7 +238,7 @@ export default function Home() {
       <nav className="hidden w-60 shrink-0 flex-col gap-1 border-r border-violet-100/70 bg-white/70 p-4 md:flex">
         <div className="mb-4 flex items-center gap-2">
           <Logo size={24} />
-          <span className="text-base font-semibold tracking-tight text-gray-900">Retrace</span>
+          <span className="text-base font-semibold tracking-tight text-gray-900">{BRAND_NAME}</span>
         </div>
         <button
           onClick={resetAll}
@@ -271,7 +272,7 @@ export default function Home() {
         <header className="flex items-center justify-between gap-3 border-b border-violet-100/70 bg-white/70 px-5 py-3 backdrop-blur-sm md:hidden">
           <div className="flex items-center gap-2 md:hidden">
             <Logo size={24} />
-            <span className="text-base font-semibold tracking-tight text-gray-900">Retrace</span>
+            <span className="text-base font-semibold tracking-tight text-gray-900">{BRAND_NAME}</span>
           </div>
           <button
             onClick={resetAll}
