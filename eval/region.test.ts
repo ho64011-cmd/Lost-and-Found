@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { regionFromStoragePlace } from "./run";
+import { regionFromStoragePlace } from "./region";
 
 describe("regionFromStoragePlace", () => {
   it("보관처 접미사를 떼어 동네 이름을 만든다", () => {

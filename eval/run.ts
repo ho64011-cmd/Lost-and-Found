@@ -24,6 +24,7 @@ import {
 } from "@/lib/llm";
 import { TrueStorySchema, UserReplySchema, type TrueStory } from "./schemas";
 import { cached } from "./cache";
+import { regionFromStoragePlace } from "./region";
 
 const GREETING_TEXT = "마지막으로 물건을 확인한 장소가 어디인가요?";
 const TARGET_CATEGORIES = ["지갑", "이어폰", "우산", "가방", "휴대폰", "시계", "안경", "모자"];
@@ -165,23 +166,6 @@ function shuffleDeterministic<T>(items: T[], seedText: string): T[] {
     [out[i], out[j]] = [out[j]!, out[i]!];
   }
   return out;
-}
-
-/**
- * 보관처 이름에서 "그 물건을 잃어버린 동네"를 코드로 만든다.
- * "신당지구대" -> "신당", "서울광진경찰서" -> "서울광진".
- *
- * 왜 LLM에 맡기지 않는가: 지역을 LLM이 지어내면 그 이름이 실제 보관처 문자열과
- * 겹치지 않는 일이 잦고("인천서부경찰서"인데 이야기는 "청량리"), 그러면 지역을
- * 제대로 알아낸 쪽이 오히려 후보에서 정답을 지워 버리는 잘못된 평가가 된다.
- * 현실에서도 신당동에서 잃어버리면 신당지구대로 가므로, 이 대응을 결정론적으로
- * 고정하는 편이 더 충실한 시뮬레이션이다.
- */
-export function regionFromStoragePlace(storagePlace: string | undefined): string {
-  const name = (storagePlace ?? "").trim();
-  if (!name) return "";
-  const cut = name.search(/(경찰서|지구대|파출소|치안센터)/);
-  return (cut > 0 ? name.slice(0, cut) : name).trim();
 }
 
 async function synthesizeTrueStory(record: LostItemRecord): Promise<TrueStory> {
@@ -623,7 +607,15 @@ ${
   console.log(`\n완료. docs/eval-report.md, docs/eval-results.csv 생성됨.`);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exitCode = 1;
-});
+// 직접 실행할 때만 돈다. import만으로 평가가 실행되면 결과 파일이 통째로
+// 덮어써진다(테스트가 이 파일에서 함수를 가져다 쓰다 실제로 당했다).
+// argv 전체를 본다. `tsx eval/run.ts`로 실행하면 argv[1]이 tsx CLI라서
+// argv[1]만 보면 영원히 false가 된다(실제로 그래서 평가가 조용히 아무것도
+// 하지 않고 끝났다).
+const isDirectRun = process.argv.some((a) => a.replace(/\\/g, "/").endsWith("eval/run.ts"));
+if (isDirectRun) {
+  main().catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  });
+}
