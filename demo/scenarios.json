@@ -4,34 +4,40 @@
     "title": "지갑 - 카페/지하철",
     "script": [
       "카페였던 것 같기도 하고 지하철이었던 것 같아요.",
-      "검은색 루이비통 카드지갑이었어요.",
+      "남색 맥세이프 카드지갑이었어요.",
       "지하철 6호선 타고 가다가 신당역에서 내렸어요. 지하철 타기 전엔 카페에 있었어요.",
       "그냥 찾아줘"
     ],
-    "expectedItem": { "category": "지갑", "color": "블랙", "brand": "루이비통" },
-    "expectedPlaceLabels": ["신당역"],
-    "targetSourceId": "F2026112200001817",
-    "verifiedAt": "2026-11-24",
+    "expectedItem": {
+      "category": "지갑",
+      "color": "남보라",
+      "brand": "맥세이프"
+    },
+    "expectedPlaceLabels": [
+      "신당역"
+    ],
+    "targetSourceId": "F2026112500002053",
+    "verifiedAt": "2026-11-27",
     "snapshot": {
-      "sourceId": "F2026112200001817",
+      "sourceId": "F2026112500002053",
       "channel": "police_found_item",
-      "name": "루이비통 카드지갑",
-      "category": "지갑 > 남성용 지갑",
-      "color": "블랙(검정)",
-      "foundDate": "2026-11-20",
+      "name": "맥세이프 카드지갑",
+      "category": "지갑 > 기타 지갑",
+      "color": "블루바이올렛(남보라)",
+      "foundDate": "2026-11-25",
       "foundPlace": "신당지구대",
       "storagePlace": "신당지구대",
-      "description": "루이비통 카드지갑(블랙(검정)색)을 습득하여 보관하고 있습니다.",
+      "description": "맥세이프 카드지갑(블루바이올렛(남보라)색)을 습득하여 보관하고 있습니다.",
       "raw": {
-        "atcId": "F2026112200001817",
+        "atcId": "F2026112500002053",
         "fdSn": "1",
-        "prdtClNm": "지갑 > 남성용 지갑",
-        "clrNm": "블랙(검정)",
-        "fdPrdtNm": "루이비통 카드지갑",
-        "fdSbjt": "루이비통 카드지갑(블랙(검정)색)을 습득하여 보관하고 있습니다.",
+        "prdtClNm": "지갑 > 기타 지갑",
+        "clrNm": "블루바이올렛(남보라)",
+        "fdPrdtNm": "맥세이프 카드지갑",
+        "fdSbjt": "맥세이프 카드지갑(블루바이올렛(남보라)색)을 습득하여 보관하고 있습니다.",
         "fdFilePathImg": "https://minwon24.police.go.kr/images/sub/img02_no_img.gif",
         "depPlace": "신당지구대",
-        "fdYmd": "2026-11-20",
+        "fdYmd": "2026-11-25",
         "rnum": "1"
       }
     }
@@ -41,13 +47,20 @@
     "title": "무선이어폰 - 지하철",
     "script": [
       "지하철에서 이어폰을 잃어버린 것 같아요.",
-      "3호선 타고 신사역에서 내렸어요.",
-      "하얀색 에어팟이었어요. 그냥 찾아줘"
+      "2호선 타고 강남역에서 내렸어요.",
+      "하얀색 에어팟이었어요.",
+      "그냥 찾아줘"
     ],
-    "expectedItem": { "category": "이어폰", "color": "화이트", "brand": "에어팟" },
-    "expectedPlaceLabels": ["신사역"],
+    "expectedItem": {
+      "category": "이어폰",
+      "color": "화이트",
+      "brand": "에어팟"
+    },
+    "expectedPlaceLabels": [
+      "강남역"
+    ],
     "targetSourceId": "F2026112300003599",
-    "verifiedAt": "2026-11-24",
+    "verifiedAt": "2026-11-27",
     "snapshot": {
       "sourceId": "F2026112300003599",
       "channel": "police_found_item",
@@ -55,8 +68,8 @@
       "category": "전자기기 > 무선이어폰",
       "color": "화이트(흰)",
       "foundDate": "2026-11-23",
-      "foundPlace": "신사파출소",
-      "storagePlace": "신사파출소",
+      "foundPlace": "서울강남경찰서",
+      "storagePlace": "서울강남경찰서",
       "description": "에어팟 무선이어폰(화이트(흰)색)을 습득하여 보관하고 있습니다.",
       "raw": {
         "atcId": "F2026112300003599",
@@ -66,9 +79,9 @@
         "fdPrdtNm": "에어팟 무선이어폰",
         "fdSbjt": "에어팟 무선이어폰(화이트(흰)색)을 습득하여 보관하고 있습니다.",
         "fdFilePathImg": "https://minwon24.police.go.kr/lost112/find/getOpenapiAttachFileImage/F2026112300003599/1/C2026112300507668/1.do",
-        "depPlace": "신사파출소",
+        "depPlace": "서울강남경찰서",
         "fdYmd": "2026-11-23",
-        "rnum": "1"
+        "rnum": "2"
       }
     }
   },
@@ -78,33 +91,40 @@
     "script": [
       "버스에서 우산을 잃어버린 것 같아요.",
       "272번 버스 타고 문래역에서 내렸어요.",
-      "MLB 검정색 장우산이에요. 그냥 찾아줘"
+      "텐디 3단 우산이고 검은색이에요.",
+      "그냥 찾아줘"
     ],
-    "expectedItem": { "category": "우산", "color": "블랙", "brand": "MLB" },
-    "expectedPlaceLabels": ["문래역"],
-    "targetSourceId": "F2026100800002157",
-    "verifiedAt": "2026-11-25",
+    "expectedItem": {
+      "category": "우산",
+      "color": "블랙",
+      "brand": "텐디"
+    },
+    "expectedPlaceLabels": [
+      "문래역"
+    ],
+    "targetSourceId": "F2026112500002783",
+    "verifiedAt": "2026-11-27",
     "snapshot": {
-      "sourceId": "F2026100800002157",
+      "sourceId": "F2026112500002783",
       "channel": "police_found_item",
-      "name": "MLB 검정색 장우산.",
+      "name": "[9-32] 텐디 3단 우산",
       "category": "기타물품 > 기타",
       "color": "블랙(검정)",
-      "foundDate": "2026-09-26",
+      "foundDate": "2026-09-17",
       "foundPlace": "서울영등포경찰서",
       "storagePlace": "서울영등포경찰서",
-      "description": "MLB 검정색 장우산.(블랙(검정)색)을 습득하여 보관하고 있습니다.",
+      "description": "[9-32] 텐디 3단 우산(블랙(검정)색)을 습득하여 보관하고 있습니다.",
       "raw": {
-        "atcId": "F2026100800002157",
+        "atcId": "F2026112500002783",
         "fdSn": "1",
         "prdtClNm": "기타물품 > 기타",
         "clrNm": "블랙(검정)",
-        "fdPrdtNm": "MLB 검정색 장우산.",
-        "fdSbjt": "MLB 검정색 장우산.(블랙(검정)색)을 습득하여 보관하고 있습니다.",
-        "fdFilePathImg": "https://minwon24.police.go.kr/images/sub/img02_no_img.gif",
+        "fdPrdtNm": "[9-32] 텐디 3단 우산",
+        "fdSbjt": "[9-32] 텐디 3단 우산(블랙(검정)색)을 습득하여 보관하고 있습니다.",
+        "fdFilePathImg": "https://minwon24.police.go.kr/lost112/find/getOpenapiAttachFileImage/F2026112500002783/1/C2026112500511760/1.do",
         "depPlace": "서울영등포경찰서",
-        "fdYmd": "2026-09-26",
-        "rnum": "20"
+        "fdYmd": "2026-09-17",
+        "rnum": "1"
       }
     }
   }

@@ -30,20 +30,31 @@ describe("buildRegionCandidates", () => {
   });
 
   it("여러 단어면 지역 토큰과 그 핵심 키워드를 차례로 시도한다 (예: '서울 강남구')", () => {
-    expect(buildRegionCandidates("서울 강남구")).toEqual(["서울 강남구", "강남구", "강남"]);
+    expect(buildRegionCandidates("서울 강남구")).toEqual(["강남구", "강남", "서울 강남구"]);
   });
 
   it("지역이 앞에 오는 표현도 잡아낸다 (예: '역삼동 회사' -> '역삼동' -> '역삼')", () => {
     expect(buildRegionCandidates("역삼동 회사")).toEqual([
-      "역삼동 회사",
       "역삼동",
       "역삼",
       "서울강남",
+      "역삼동 회사",
     ]);
   });
 
+  it("서술형 지역은 쓸모 있는 키워드를 먼저 시도한다 (회귀 방지)", () => {
+    // LLM이 region을 "서울 중구 신당동 일대(신당역)"처럼 길게 적는 경우가 있다.
+    // 보관처는 "신당지구대" 같은 한 덩어리 이름이라 그 긴 문자열은 절대 안
+    // 걸리는데, 그걸 먼저 조회하면 느린 공공 API에서 조회 예산만 까먹고
+    // 정작 "신당"까지 못 가 0건이 됐다.
+    const c = buildRegionCandidates("서울 중구 신당동 일대(신당역)");
+    expect(c[0]).toBe("신당동");
+    expect(c[1]).toBe("신당");
+    expect(c[c.length - 1]).toBe("서울 중구 신당동 일대(신당역)");
+  });
+
   it("접미사가 없어도 여러 단어면 마지막 단어를 두 번째 후보로 시도한다", () => {
-    expect(buildRegionCandidates("서울 홍대")).toEqual(["서울 홍대", "홍대"]);
+    expect(buildRegionCandidates("서울 홍대")).toEqual(["홍대", "서울 홍대"]);
   });
 });
 

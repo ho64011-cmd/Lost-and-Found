@@ -67,15 +67,19 @@ export function looksLikeSpecificLocation(value: string): boolean {
 }
 
 /**
- * 사용자가 말한 장소/지역 문자열에서 DEP_PLACE로 시도해볼 후보를 좁은 순서로
- * 만든다: ① 원문 그대로, ② 지역을 가리키는 토큰("역삼동 회사" -> "역삼동"),
- * ③ 그 토큰에서 접미사를 뗀 핵심 키워드("역삼동" -> "역삼"), ④ 관할 경찰서
- * 키워드("건대입구" -> "광진", config/jurisdiction.ts).
+ * 사용자가 말한 장소/지역 문자열에서 DEP_PLACE로 시도해볼 후보를 만든다:
+ * ① 지역을 가리키는 토큰("역삼동 회사" -> "역삼동"), ② 그 토큰에서 접미사를
+ * 뗀 핵심 키워드("역삼동" -> "역삼"), ③ 관할 경찰서 키워드("건대입구" ->
+ * "서울광진", config/jurisdiction.ts), ④ 원문 그대로.
  *
- * ④가 필요한 이유: 보관처는 경찰서 이름이라, 역·동 이름과 글자가 겹치지 않으면
- * ①~③이 전부 0건이 된다("건대입구역"의 관할은 서울광진경찰서). 가장 마지막에
- * 두어, 이름이 직접 맞는 경우(신당동 -> 신당지구대)의 더 가까운 결과를 밀어내지
- * 않도록 한다.
+ * ③이 필요한 이유: 보관처는 경찰서 이름이라, 역·동 이름과 글자가 겹치지 않으면
+ * ①②가 전부 0건이 된다("건대입구역"의 관할은 서울광진경찰서). 이름이 직접 맞는
+ * 경우(신당동 -> 신당지구대)의 더 가까운 결과를 밀어내지 않도록 뒤에 둔다.
+ *
+ * 원문을 맨 뒤로 보내는 이유: 보관처는 "신당지구대" 같은 한 덩어리 이름이라,
+ * 여러 단어로 된 서술형 지역("서울 중구 신당동 일대(신당역)")은 어차피 걸리지
+ * 않는다. 그런 문자열을 먼저 조회하면 느린 공공 API에서 조회 예산만 까먹고
+ * 정작 쓸모 있는 "신당"까지 도달하지 못한다(실제로 그래서 0건이 나왔다).
  *
  * 지역으로 보이는 토큰이 없으면 마지막 토큰을 기준으로 삼는다("서울 홍대" ->
  * "홍대").
@@ -88,17 +92,23 @@ export function buildRegionCandidates(region: string): string[] {
   const anchor = tokens.find(isSpecificToken) ?? tokens[tokens.length - 1] ?? trimmed;
   const core = stripRegionSuffix(anchor);
 
-  const candidates = [trimmed];
-  for (const candidate of [anchor, core]) {
-    if (candidate && !candidates.includes(candidate)) candidates.push(candidate);
-  }
+  const candidates: string[] = [];
+  const push = (value: string | undefined) => {
+    if (value && !candidates.includes(value)) candidates.push(value);
+  };
+
+  push(anchor);
+  push(core);
 
   // DEP_PLACE는 부분일치라, 이미 넣은 더 짧은 후보가 관할 키워드를 품고 있으면
   // ("강남" vs "서울강남") 관할 조회는 아무것도 더 찾아주지 못한다. 그런
   // 경우엔 넣지 않아 한 번의 조회를 아낀다.
   const jurisdiction = findJurisdictionKeyword(core) ?? findJurisdictionKeyword(anchor);
   if (jurisdiction && !candidates.some((c) => jurisdiction.includes(c))) {
-    candidates.push(jurisdiction);
+    push(jurisdiction);
   }
+
+  // 원문은 마지막. 한 단어면 위에서 이미 들어가 중복 제거된다.
+  push(trimmed);
   return candidates;
 }
