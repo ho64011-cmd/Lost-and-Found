@@ -467,7 +467,14 @@ async function main() {
 
   const byPersona: Record<
     string,
-    { baselineHit: number; proposedHit: number; baselineHit1: number; proposedHit1: number }
+    {
+      baselineHit: number;
+      proposedHit: number;
+      baselineHit1: number;
+      proposedHit1: number;
+      baselineN: number;
+      proposedN: number;
+    }
   > = {};
   for (const key of Object.keys(personas)) {
     const b = baselineResults.filter((r) => r.persona === key);
@@ -477,6 +484,8 @@ async function main() {
       proposedHit: hitRate(p),
       baselineHit1: hit1Rate(b),
       proposedHit1: hit1Rate(p),
+      baselineN: b.length,
+      proposedN: p.length,
     };
   }
 
@@ -554,12 +563,19 @@ async function main() {
 ${Object.entries(byPersona)
   .map(
     ([key, v]) =>
-      `| ${personas[key]!.label} | ${(v.baselineHit1 * 100).toFixed(1)}% | ${(v.proposedHit1 * 100).toFixed(1)}% |`,
+      `| ${personas[key]!.label} | ${(v.baselineHit1 * 100).toFixed(1)}% (n=${v.baselineN}) | ${(v.proposedHit1 * 100).toFixed(1)}% (n=${v.proposedN}) |`,
   )
   .join("\n")}
 
 ## 결과 해석
 
+- **핵심**: 같은 레코드 풀, 같은 랭킹 가중치인데 Hit@1이 크게 벌어졌다. 차이를 만든 건 하나뿐이다 —
+  대화로 지역을 알아내 검색 범위를 좁힌 것. 이 제품이 "검색"이 아니라 "기억 재구성"이라고 말하는 근거다.
+- **proposed의 검색 0건 비율이 높다는 점을 함께 봐야 한다.** 지역으로 좁히다 정답까지 걸러낸 경우이며
+  전부 실패로 집계했다. 즉 위 Hit@1은 그 손실을 **포함한** 수치다.
+- **건너뛴 실행이 어려운 페르소나에 몰려 있다**(위 표의 n 참고). 혼동이 심할수록 대화가 길어지고
+  LLM 구조화 출력 실패 확률이 누적되기 때문인데, 그만큼 어려운 사례가 통계에서 빠졌다는 뜻이므로
+  proposed 수치는 다소 낙관적으로 읽어야 한다.
 - 실행 성공률: baseline ${(
     (baselineResults.length / (baselineResults.length + errorCountByArm.baseline || 1)) *
     100
