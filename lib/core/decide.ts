@@ -94,6 +94,9 @@ export function shouldStopAsking(
   if (state.turn >= MAX_TURNS) return true;
   if (!hasMinimalItemInfo(state)) return false;
   if (locationDetailGap(state, signals)) return false;
+  // 단일 가설(place 1개)은 정규화상 항상 1.0이므로 확률 수렴이 아니다.
+  // "마지막 확인 장소 1곳"만 알고 있는 상태이므로 그 이후 경로를 더 물어야 한다.
+  if (state.places.length < 2) return false;
   const top = state.places.reduce((max, p) => Math.max(max, p.weight), 0);
   if (top >= TOP_HYPOTHESIS_THRESHOLD) return true;
   return false;

@@ -38,9 +38,20 @@ describe("shouldStopAsking", () => {
     expect(shouldStopAsking(s, false)).toBe(false);
   });
 
-  it("장소가 1개뿐이어도 물건 분류를 알면 종료한다", () => {
+  it("장소가 1개뿐이면 물건 분류를 알아도 종료하지 않는다 — 경로 미파악 (회귀 방지)", () => {
+    // "강남역에서 확인했어요" 1개 장소는 마지막 확인 장소일 뿐 분실 장소가 아닐 수 있다.
+    // 그 뒤 이동 경로를 더 물어야 한다.
     const s = state({
       places: [place({ weight: 1 })],
+      item: { category: "지갑" },
+      region: "강남구",
+    });
+    expect(shouldStopAsking(s, false)).toBe(false);
+  });
+
+  it("장소가 2개이고 최상위 확률이 0.6 이상이면 종료한다 (경로 파악 완료)", () => {
+    const s = state({
+      places: [place({ id: "p1", weight: 0.7 }), place({ id: "p2", weight: 0.3 })],
       item: { category: "지갑" },
       region: "강남구",
     });
@@ -91,9 +102,23 @@ describe("shouldStopAsking", () => {
     expect(shouldStopAsking(s, false)).toBe(false);
   });
 
-  it("'학교' + 어느 동네인지 알면 종료한다", () => {
+  it("'학교' + 동네를 알아도 장소 1개뿐이면 종료하지 않는다 — 그 뒤 경로가 없다", () => {
+    // "서울 광진구 학교에서 지갑 잃어버렸어요" → 거기서 끝나지 않고
+    // "그 뒤로 어디 더 다녀오셨나요?"를 물어야 한다.
     const s = state({
       places: [place({ kind: "other", label: "학교", weight: 1 })],
+      item: { category: "지갑" },
+      region: "서울 광진구",
+    });
+    expect(shouldStopAsking(s, false)).toBe(false);
+  });
+
+  it("'학교' + 동네 + 카페(2번째 장소)가 추가되어 확률 수렴하면 종료한다", () => {
+    const s = state({
+      places: [
+        place({ id: "p1", kind: "other", label: "학교", weight: 0.7 }),
+        place({ id: "p2", kind: "cafe", label: "카페", weight: 0.3 }),
+      ],
       item: { category: "지갑" },
       region: "서울 광진구",
     });

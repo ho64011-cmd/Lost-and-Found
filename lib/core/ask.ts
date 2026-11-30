@@ -27,6 +27,16 @@ export const CLARIFY_ITEM_QUESTION: FixedQuestion = {
 };
 
 /**
+ * 물건과 구체적인 장소 1곳을 알고 있지만 그 이후 경로가 없을 때.
+ * "마지막 확인 장소"는 출발점이지 분실 장소가 아닐 수 있으므로 이후 이동을 묻는다.
+ */
+export const ROUTE_FOLLOWUP_QUESTION: FixedQuestion = {
+  text: "그 뒤로 어디를 더 다녀오셨나요? 카페, 편의점, 대중교통 등 최대한 떠올려 주시면 분실 장소를 더 정확히 좁힐 수 있어요.",
+  reason:
+    "이동 경로 전체를 파악해야 가장 확률 높은 분실 위치를 추릴 수 있어서 여쭤봐요.",
+};
+
+/**
  * 장소는 말했지만 "어디인지"를 좁힐 단서가 없을 때. 대중교통은 탑승·하차
  * 구간을, 그 외 장소는 어느 동네인지를 묻는다.
  */
@@ -81,6 +91,19 @@ export function nextFixedQuestion(
   }
 
   const gap = locationDetailGap(state, signals);
+
+  // 물건과 구체적 장소 1곳을 알지만 그 이후 경로가 없으면 경로를 먼저 묻는다.
+  // shouldStopAsking도 places.length < 2 이면 종료하지 않으므로 이 질문이 생긴다.
+  // (locationDetailGap이 있으면 아래의 transit/venue 질문이 더 적절하므로 패스)
+  if (
+    !gap &&
+    hasMinimalItemInfo(state) &&
+    state.places.length === 1 &&
+    !asked(state, ROUTE_FOLLOWUP_QUESTION)
+  ) {
+    return ROUTE_FOLLOWUP_QUESTION;
+  }
+
   if (!gap) return null;
 
   // 어느 문구로든 이미 물었다면 반복하지 않는다.

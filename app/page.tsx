@@ -57,9 +57,9 @@ function emptyState(): CaseState {
 
 const GREETING: ChatMessage = {
   role: "assistant",
-  text: "마지막으로 물건을 확인한 장소가 어디인가요?",
+  text: "오늘 하루 어디를 다녀오셨나요? 잃어버린 물건을 마지막으로 확인한 곳부터 경로를 말씀해 주세요.",
   reason:
-    "예: 오늘 강남역에서 확인했어.",
+    "예: 강남역에서 확인하고, 신촌 카페랑 홍대 편의점 들렸는데 집에 오니 없어졌어.",
 };
 
 type Phase = "collecting" | "loading" | "results";
