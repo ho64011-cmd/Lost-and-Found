@@ -5,11 +5,21 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { CaseStateSchema } from "@/lib/apiSchemas";
 import type { CaseState } from "@/lib/types";
-import { extractCaseUpdate, generateCandidateQuestions, LLMOutputError } from "@/lib/llm";
+import {
+  extractCaseUpdate,
+  generateCandidateQuestions,
+  generateRouteQuestion,
+  LLMOutputError,
+} from "@/lib/llm";
 import { applyExtraction, summarizeStateForPrompt } from "@/lib/core/state";
 import { shouldStopAsking } from "@/lib/core/decide";
 import { selectQuestion } from "@/lib/core/question";
-import { CLARIFY_ITEM_QUESTION, nextFixedQuestion } from "@/lib/core/ask";
+import {
+  CLARIFY_ITEM_QUESTION,
+  needsRouteQuestion,
+  nextFixedQuestion,
+  ROUTE_FOLLOWUP_FALLBACK,
+} from "@/lib/core/ask";
 import { checkRateLimit, clientIp, describeRetryAfter } from "@/lib/rateLimit";
 
 // 호출마다 LLM 비용이 나가므로 상한을 둔다. 한 번의 분실물 대화가 최대 6턴
@@ -101,6 +111,19 @@ export async function POST(req: NextRequest) {
     // lib/core/ask.ts에 모아 두어 평가 하네스도 같은 질문을 쓰게 한다.
     const fixed = nextFixedQuestion(updatedState, locationSignals);
     if (fixed) return askFixedQuestion(updatedState, fixed);
+
+    // 경로를 다 말했다는 신호가 오기 전까지는 동선을 계속 되짚는다. 질문 문구는
+    // 직전 답변 문맥에 맞춰 LLM이 만든다(고정 문구를 반복하면 "함께 되짚는다"는
+    // 서비스의 의미가 사라진다). 생성이 실패하면 폴백 문구로 대화를 잇는다.
+    if (needsRouteQuestion(updatedState, locationSignals)) {
+      let routeQuestion = ROUTE_FOLLOWUP_FALLBACK;
+      try {
+        routeQuestion = await generateRouteQuestion(updatedState);
+      } catch {
+        // 폴백 유지 - 경로 추적 질문 하나 때문에 대화를 끊지 않는다.
+      }
+      return askFixedQuestion(updatedState, routeQuestion);
+    }
 
     const candidateQuestions = await generateCandidateQuestions(updatedState);
     const selection = selectQuestion(updatedState, candidateQuestions.questions);

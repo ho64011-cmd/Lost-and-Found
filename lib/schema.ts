@@ -95,6 +95,16 @@ export const CandidateQuestionsSchema = z.object({
 
 export type CandidateQuestionsLLM = z.infer<typeof CandidateQuestionsSchema>;
 
+// F3: 경로 추적 질문 (prompts/route.md). CandidateQuestionSchema와 달리
+// answerOptions가 없다 - 아직 모르는 장소를 발굴하는 질문이라 기존 가설에 대한
+// 우도를 정의할 수 없고, 정보이득으로 고르지도 않는다(항상 이 질문을 던진다).
+export const RouteQuestionSchema = z.object({
+  text: z.string(),
+  reason: z.string(),
+});
+
+export type RouteQuestionLLM = z.infer<typeof RouteQuestionSchema>;
+
 // F6: 후보 속성 일치 배치 채점 (사실 필드는 포함하지 않음 - rationale은 근거 문장만)
 export const AttrScoreSchema = z.object({
   sourceId: z.string(),

@@ -9,7 +9,7 @@ import type { CaseState, ItemAttributes, LostItemRecord, Place, TimeWindow } fro
 import { applyExtraction, summarizeStateForPrompt } from "@/lib/core/state";
 import { MAX_TURNS, shouldStopAsking } from "@/lib/core/decide";
 import { selectQuestion } from "@/lib/core/question";
-import { nextFixedQuestion } from "@/lib/core/ask";
+import { needsRouteQuestion, nextFixedQuestion, ROUTE_FOLLOWUP_FALLBACK } from "@/lib/core/ask";
 import { ROUTING_THRESHOLD } from "@/config/routing";
 import { MAX_CANDIDATES_FOR_SCORING } from "@/lib/core/search";
 import { rankCandidates, type RankInput } from "@/lib/core/rank";
@@ -19,6 +19,7 @@ import {
   callStructured,
   extractCaseUpdate,
   generateCandidateQuestions,
+  generateRouteQuestion,
   getModel,
   scoreCandidateAttributes,
 } from "@/lib/llm";
@@ -351,6 +352,21 @@ async function runProposed(
       state = {
         ...state,
         asked: [...state.asked, { id: `q${state.turn}`, text: fixed.text, reason: fixed.reason }],
+      };
+    } else if (needsRouteQuestion(state, locationSignals)) {
+      // 경로 추적 질문도 프로덕션과 같은 경로를 쓴다. 이 질문이 평가에서 빠지면
+      // "동선을 함께 되짚어 장소를 발굴하는" 능력이 측정에서 통째로 누락된다.
+      let routeQ: { text: string; reason: string } = ROUTE_FOLLOWUP_FALLBACK;
+      try {
+        routeQ = await generateRouteQuestion(state);
+        llmCallCount++;
+      } catch {
+        // 폴백 유지
+      }
+      questionText = routeQ.text;
+      state = {
+        ...state,
+        asked: [...state.asked, { id: `q${state.turn}`, text: routeQ.text, reason: routeQ.reason }],
       };
     } else {
       const candidateQs = await generateCandidateQuestions(state);

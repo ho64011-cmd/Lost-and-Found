@@ -27,13 +27,13 @@ export const CLARIFY_ITEM_QUESTION: FixedQuestion = {
 };
 
 /**
- * 물건과 구체적인 장소 1곳을 알고 있지만 그 이후 경로가 없을 때.
- * "마지막 확인 장소"는 출발점이지 분실 장소가 아닐 수 있으므로 이후 이동을 묻는다.
+ * 경로 추적 질문의 LLM 생성이 실패했을 때만 쓰는 폴백. 평소에는
+ * generateRouteQuestion()이 직전 답변 문맥에 맞는 질문을 만든다 - 매번 같은
+ * 문장을 반복하면 "함께 동선을 되짚는다"는 서비스의 의미가 사라지기 때문이다.
  */
-export const ROUTE_FOLLOWUP_QUESTION: FixedQuestion = {
-  text: "그 뒤로 어디를 더 다녀오셨나요? 카페, 편의점, 대중교통 등 최대한 떠올려 주시면 분실 장소를 더 정확히 좁힐 수 있어요.",
-  reason:
-    "이동 경로 전체를 파악해야 가장 확률 높은 분실 위치를 추릴 수 있어서 여쭤봐요.",
+export const ROUTE_FOLLOWUP_FALLBACK: FixedQuestion = {
+  text: "그 뒤로 어디를 더 다녀오셨나요? 카페, 편의점, 대중교통 등 기억나는 대로 알려 주세요.",
+  reason: "이동 경로를 함께 되짚어야 가장 확률 높은 분실 위치를 추릴 수 있어서 여쭤봐요.",
 };
 
 /**
@@ -76,6 +76,30 @@ function asked(state: CaseState, q: FixedQuestion): boolean {
 }
 
 /**
+ * 지금 경로 추적 질문을 던져야 하는지. 던져야 하면 호출자가
+ * generateRouteQuestion()으로 문맥에 맞는 질문을 만든다(실패 시
+ * ROUTE_FOLLOWUP_FALLBACK).
+ *
+ * 순수 함수로 둔 이유: nextFixedQuestion과 마찬가지로 이 판단이 route와 평가
+ * 하네스에서 갈리면 평가가 측정하려던 능력이 평가에서 빠진다.
+ *
+ * 조건: 물건을 알고(검색 조건 구성 가능), 장소가 하나라도 있고, 지역 질문이
+ * 먼저 필요한 상태가 아니며, 사용자가 아직 "경로를 다 말했다"고 하지 않았을 때.
+ * shouldStopAsking도 routeComplete=false면 종료하지 않으므로 항상 쌍을 이룬다.
+ */
+export function needsRouteQuestion(
+  state: CaseState,
+  signals: LocationSignals = {},
+): boolean {
+  if (state.routeComplete) return false;
+  if (!hasMinimalItemInfo(state)) return false;
+  if (state.places.length === 0) return false;
+  // 어디인지 모르는 장소가 있으면 지역 확인(transit/venue)이 먼저다.
+  if (locationDetailGap(state, signals)) return false;
+  return true;
+}
+
+/**
  * 다음에 던질 고정 질문. 없으면 null(= 정보 이득 기반 질문 단계로 넘어간다).
  *
  * 순서가 중요하다. 물건 종류를 장소 질문보다 먼저 묻는다 - 장소 가설이 여러
@@ -91,15 +115,6 @@ export function nextFixedQuestion(
   }
 
   const gap = locationDetailGap(state, signals);
-
-  // 물건과 구체적 장소를 알지만 경로가 완성되지 않았으면 계속 경로를 묻는다.
-  // "카페 들렸어요" 한 번으로 멈추지 않고, "더 가신 곳은?" 을 반복한다.
-  // shouldStopAsking도 routeComplete=false이면 종료하지 않으므로 항상 쌍을 이룬다.
-  // (locationDetailGap이 있으면 transit/venue 질문이 더 적절하므로 패스)
-  if (!gap && hasMinimalItemInfo(state) && state.places.length >= 1 && !state.routeComplete) {
-    return ROUTE_FOLLOWUP_QUESTION;
-  }
-
   if (!gap) return null;
 
   // 어느 문구로든 이미 물었다면 반복하지 않는다.

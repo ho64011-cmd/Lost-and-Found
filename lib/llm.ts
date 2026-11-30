@@ -11,10 +11,12 @@ import {
   CandidateQuestionsSchema,
   ExtractionResultSchema,
   GuideResultSchema,
+  RouteQuestionSchema,
   type AttrScoresLLM,
   type CandidateQuestionsLLM,
   type ExtractionResultLLM,
   type GuideResultLLM,
+  type RouteQuestionLLM,
 } from "@/lib/schema";
 
 // Haiku 5.5: 동급 Haiku 4.5 대비 토큰당 약 10배 저렴하고, 캐싱 최소 임계값도
@@ -158,6 +160,33 @@ export async function generateCandidateQuestions(
     schema: CandidateQuestionsSchema,
     toolName: "propose_questions",
     toolDescription: "현재 장소 가설을 가장 잘 구분할 후보 질문 3~5개와 답변별 장소 우도를 생성한다.",
+  });
+}
+
+/**
+ * F3: 아직 말하지 않은 "그 다음 이동"을 끌어내는 경로 추적 질문 한 개를 직전
+ * 답변 문맥에 맞춰 생성한다 (prompts/route.md).
+ *
+ * generateCandidateQuestions()와 역할이 다르다. 저쪽은 "이미 아는 장소들 중
+ * 어디인가"를 가르는 질문이라 정보이득으로 고르는데, 새 장소를 발굴하는 질문은
+ * 그 장소가 아직 가설 목록에 없어 정보이득이 0이다. 그래서 저 경로로는 경로
+ * 추적 질문이 절대 선택되지 않아 따로 둔다.
+ */
+export async function generateRouteQuestion(state: CaseState): Promise<RouteQuestionLLM> {
+  const route =
+    state.route.length > 0
+      ? state.route.map((id) => state.places.find((p) => p.id === id)?.label ?? id).join(" → ")
+      : "(이동 순서가 아직 파악되지 않음)";
+  const askedList =
+    state.asked.length > 0 ? state.asked.map((q) => `- ${q.text}`).join("\n") : "(없음)";
+
+  return callStructured({
+    system: getPrompt("route.md"),
+    userMessage: `지금까지 파악된 이동 경로:\n${route}\n\n장소 가설:\n${describePlacesForPrompt(state)}\n\n잃어버린 물건:\n${describeItemForPrompt(state.item)}\n\n이미 물어본 질문:\n${askedList}`,
+    schema: RouteQuestionSchema,
+    toolName: "ask_route_question",
+    toolDescription:
+      "경로의 마지막 지점 다음에 무엇을 했는지 끌어내는 질문 한 개를 문맥에 맞춰 생성한다.",
   });
 }
 
