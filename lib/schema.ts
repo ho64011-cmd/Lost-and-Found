@@ -70,6 +70,9 @@ export const ExtractionResultSchema = z.object({
   // 같은 뜻도 때에 따라 street/private_place/other로 갈려 놓치는 경우가 생겨,
   // 이 판단은 문맥을 읽을 수 있는 LLM에 맡긴다.
   locationUnclear: z.boolean().default(false),
+  // 사용자가 이동 경로를 모두 말했음을 나타냈을 때 true (규칙 10).
+  // 한 번 true가 되면 state에서도 유지되므로 이후 경로 추가 질문을 하지 않는다.
+  routeComplete: z.boolean().default(false),
 });
 
 export type ExtractionResultLLM = z.infer<typeof ExtractionResultSchema>;

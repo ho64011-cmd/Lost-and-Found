@@ -62,6 +62,8 @@ export interface CaseState {
   asked: QuestionRecord[];
   turn: number;
   status: "collecting" | "planning" | "done";
+  /** 사용자가 이동 경로를 모두 말했음을 나타냈을 때 true. 한번 true가 되면 유지된다. */
+  routeComplete?: boolean;
 }
 
 // LLM 출력 스키마 (F1 추출)
@@ -81,6 +83,7 @@ export interface ExtractionResult {
   region?: string;
   userWantsSearchNow: boolean;
   corrections: string[]; // 정정 내용
+  routeComplete: boolean; // 경로를 다 말했음을 나타낼 때 true
 }
 
 export interface AnswerOption {

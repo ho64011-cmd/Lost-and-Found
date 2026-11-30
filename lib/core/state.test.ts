@@ -13,6 +13,7 @@ function extraction(overrides: Partial<ExtractionResult> = {}): ExtractionResult
     item: {},
     userWantsSearchNow: false,
     corrections: [],
+    routeComplete: false,
     ...overrides,
   };
 }

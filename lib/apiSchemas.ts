@@ -53,4 +53,5 @@ export const CaseStateSchema = z.object({
   ),
   turn: z.number(),
   status: z.enum(["collecting", "planning", "done"]),
+  routeComplete: z.boolean().default(false),
 });

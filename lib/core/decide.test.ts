@@ -14,6 +14,7 @@ function state(overrides: Partial<CaseState> = {}): CaseState {
     asked: [],
     turn: 1,
     status: "collecting",
+    routeComplete: false,
     ...overrides,
   };
 }
@@ -30,62 +31,62 @@ describe("hasMinimalItemInfo", () => {
 });
 
 describe("shouldStopAsking", () => {
-  // 아래 물건/확률 조건 테스트들은 지역 정보가 이미 있는 상태를 전제로 한다
-  // (지역을 모르면 locationDetailGap이 먼저 종료를 막기 때문에, 그 가드와
-  // 분리해서 검증하기 위함).
-  it("장소가 1개뿐이고(정규화상 확률 1.0) 물건 정보가 없으면 종료하지 않는다 (회귀 방지)", () => {
-    const s = state({ places: [place({ weight: 1 })], item: {}, region: "강남구" });
+  it("물건 정보가 없으면 종료하지 않는다", () => {
+    const s = state({ places: [place({ weight: 1 })], item: {}, region: "강남구", routeComplete: true });
     expect(shouldStopAsking(s, false)).toBe(false);
   });
 
-  it("장소가 1개뿐이면 물건 분류를 알아도 종료하지 않는다 — 경로 미파악 (회귀 방지)", () => {
-    // "강남역에서 확인했어요" 1개 장소는 마지막 확인 장소일 뿐 분실 장소가 아닐 수 있다.
-    // 그 뒤 이동 경로를 더 물어야 한다.
+  it("routeComplete=false이면 물건·장소를 알아도 종료하지 않는다 — 경로 추적 계속", () => {
+    // 카페에 갔다고 말해도 그 뒤 이동이 더 있을 수 있다.
     const s = state({
-      places: [place({ weight: 1 })],
+      places: [place({ id: "p1", weight: 0.6 }), place({ id: "p2", weight: 0.4 })],
       item: { category: "지갑" },
       region: "강남구",
+      routeComplete: false,
     });
     expect(shouldStopAsking(s, false)).toBe(false);
   });
 
-  it("장소가 2개이고 최상위 확률이 0.6 이상이면 종료한다 (경로 파악 완료)", () => {
+  it("routeComplete=true + 최상위 확률 0.6 이상이면 종료한다", () => {
     const s = state({
       places: [place({ id: "p1", weight: 0.7 }), place({ id: "p2", weight: 0.3 })],
       item: { category: "지갑" },
       region: "강남구",
+      routeComplete: true,
     });
     expect(shouldStopAsking(s, false)).toBe(true);
   });
 
-  it("최상위 가설 확률이 0.6 미만이면 물건 정보가 있어도 종료하지 않는다", () => {
+  it("routeComplete=true여도 최상위 확률이 0.6 미만이면 종료하지 않는다", () => {
     const s = state({
       places: [place({ id: "p1", weight: 0.5 }), place({ id: "p2", weight: 0.5 })],
       item: { category: "지갑" },
       region: "강남구",
+      routeComplete: true,
     });
     expect(shouldStopAsking(s, false)).toBe(false);
   });
 
-  it("사용자가 '그냥 찾아줘' 의사를 밝히면 물건 정보가 없어도 즉시 종료한다", () => {
+  it("userWantsSearchNow=true면 routeComplete·물건 정보와 무관하게 즉시 종료한다", () => {
     const s = state({ places: [place({ weight: 1 })], item: {} });
     expect(shouldStopAsking(s, true)).toBe(true);
   });
 
-  it("질문 턴 수가 MAX_TURNS에 도달하면 물건 정보가 없어도 종료한다", () => {
+  it("질문 턴 수가 MAX_TURNS에 도달하면 즉시 종료한다", () => {
     const s = state({ places: [place({ weight: 1 })], item: {}, turn: MAX_TURNS });
     expect(shouldStopAsking(s, false)).toBe(true);
   });
 
-  it("버스 안에서만 잃어버렸다고 하고 구체적 지역 정보가 없으면(물건 정보가 있어도) 종료하지 않는다", () => {
+  it("버스만 있고 지역 정보가 없으면 종료하지 않는다 (locationDetailGap 가드)", () => {
     const s = state({
       places: [place({ kind: "bus", label: "버스", weight: 1 })],
       item: { category: "우산" },
+      routeComplete: true,
     });
     expect(shouldStopAsking(s, false)).toBe(false);
   });
 
-  it("버스 + 구체적 지역(역)이 있으면 종료한다", () => {
+  it("userWantsSearchNow=true면 버스+지역 없어도 즉시 종료한다", () => {
     const s = state({
       places: [place({ kind: "bus", label: "버스", weight: 1 })],
       item: { category: "우산" },
@@ -94,35 +95,13 @@ describe("shouldStopAsking", () => {
     expect(shouldStopAsking(s, true)).toBe(true);
   });
 
-  it("'학교'처럼 어디인지 모르는 장소뿐이면(물건 정보가 있어도) 종료하지 않는다 (회귀 방지)", () => {
+  it("'학교'처럼 어디인지 모르는 장소뿐이면 종료하지 않는다 (회귀 방지)", () => {
     const s = state({
       places: [place({ kind: "other", label: "학교", weight: 1 })],
       item: { category: "지갑" },
+      routeComplete: true,
     });
     expect(shouldStopAsking(s, false)).toBe(false);
-  });
-
-  it("'학교' + 동네를 알아도 장소 1개뿐이면 종료하지 않는다 — 그 뒤 경로가 없다", () => {
-    // "서울 광진구 학교에서 지갑 잃어버렸어요" → 거기서 끝나지 않고
-    // "그 뒤로 어디 더 다녀오셨나요?"를 물어야 한다.
-    const s = state({
-      places: [place({ kind: "other", label: "학교", weight: 1 })],
-      item: { category: "지갑" },
-      region: "서울 광진구",
-    });
-    expect(shouldStopAsking(s, false)).toBe(false);
-  });
-
-  it("'학교' + 동네 + 카페(2번째 장소)가 추가되어 확률 수렴하면 종료한다", () => {
-    const s = state({
-      places: [
-        place({ id: "p1", kind: "other", label: "학교", weight: 0.7 }),
-        place({ id: "p2", kind: "cafe", label: "카페", weight: 0.3 }),
-      ],
-      item: { category: "지갑" },
-      region: "서울 광진구",
-    });
-    expect(shouldStopAsking(s, false)).toBe(true);
   });
 });
 

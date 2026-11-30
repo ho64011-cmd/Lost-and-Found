@@ -92,6 +92,8 @@ export function applyExtraction(state: CaseState, extraction: ExtractionResult):
     item,
     lostDate: extraction.lostDate ?? state.lostDate,
     region: extraction.region ?? state.region,
+    // 한 번 true가 되면 유지된다(사용자가 경로를 다 말했다는 신호는 되돌리지 않는다).
+    routeComplete: extraction.routeComplete || state.routeComplete || false,
     turn: state.turn + 1,
   };
 }

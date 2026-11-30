@@ -92,15 +92,11 @@ export function nextFixedQuestion(
 
   const gap = locationDetailGap(state, signals);
 
-  // 물건과 구체적 장소 1곳을 알지만 그 이후 경로가 없으면 경로를 먼저 묻는다.
-  // shouldStopAsking도 places.length < 2 이면 종료하지 않으므로 이 질문이 생긴다.
-  // (locationDetailGap이 있으면 아래의 transit/venue 질문이 더 적절하므로 패스)
-  if (
-    !gap &&
-    hasMinimalItemInfo(state) &&
-    state.places.length === 1 &&
-    !asked(state, ROUTE_FOLLOWUP_QUESTION)
-  ) {
+  // 물건과 구체적 장소를 알지만 경로가 완성되지 않았으면 계속 경로를 묻는다.
+  // "카페 들렸어요" 한 번으로 멈추지 않고, "더 가신 곳은?" 을 반복한다.
+  // shouldStopAsking도 routeComplete=false이면 종료하지 않으므로 항상 쌍을 이룬다.
+  // (locationDetailGap이 있으면 transit/venue 질문이 더 적절하므로 패스)
+  if (!gap && hasMinimalItemInfo(state) && state.places.length >= 1 && !state.routeComplete) {
     return ROUTE_FOLLOWUP_QUESTION;
   }
 

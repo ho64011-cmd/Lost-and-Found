@@ -52,7 +52,7 @@ interface DemoScenario {
 }
 
 function emptyState(): CaseState {
-  return { places: [], route: [], item: {}, asked: [], turn: 0, status: "collecting" };
+  return { places: [], route: [], item: {}, asked: [], turn: 0, status: "collecting", routeComplete: false };
 }
 
 const GREETING: ChatMessage = {
