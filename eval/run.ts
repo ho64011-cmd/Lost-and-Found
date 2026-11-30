@@ -338,12 +338,13 @@ async function runProposed(
     turns++;
     if (initialPlaceCount === null) initialPlaceCount = state.places.length;
 
-    if (shouldStopAsking(state, extraction.userWantsSearchNow)) break;
+    const locationSignals = { llmSaysVague: extraction.locationUnclear };
+    if (shouldStopAsking(state, extraction.userWantsSearchNow, locationSignals)) break;
 
     // 프로덕션과 같은 질문 정책을 쓴다(lib/core/ask.ts). 예전에는 평가가 이
     // 루프를 따로 구현하면서 고정 질문을 빠뜨려, 에이전트가 지역을 끝까지
     // 묻지 않았다 - 정작 측정하려던 능력이 평가에서 빠져 있었다.
-    const fixed = nextFixedQuestion(state);
+    const fixed = nextFixedQuestion(state, locationSignals);
     let questionText: string;
     if (fixed) {
       questionText = fixed.text;

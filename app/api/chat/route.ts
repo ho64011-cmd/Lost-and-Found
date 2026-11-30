@@ -84,7 +84,11 @@ export async function POST(req: NextRequest) {
       return askFixedQuestion(updatedState, CLARIFY_ITEM_QUESTION);
     }
 
-    const stop = shouldStopAsking(updatedState, extraction.userWantsSearchNow);
+    // "우리 집 앞", "내 차 안"처럼 장소 종류만으로는 걸러지지 않는 모호한
+    // 표현을 LLM이 문맥으로 판단해 알려 준다(prompts/extract.md 규칙 9).
+    const locationSignals = { llmSaysVague: extraction.locationUnclear };
+
+    const stop = shouldStopAsking(updatedState, extraction.userWantsSearchNow, locationSignals);
     if (stop) {
       return NextResponse.json({
         state: { ...updatedState, status: "planning" },
@@ -95,7 +99,7 @@ export async function POST(req: NextRequest) {
 
     // 검색에 꼭 필요한 슬롯(물건 종류·지역)을 먼저 채운다. 정책은
     // lib/core/ask.ts에 모아 두어 평가 하네스도 같은 질문을 쓰게 한다.
-    const fixed = nextFixedQuestion(updatedState);
+    const fixed = nextFixedQuestion(updatedState, locationSignals);
     if (fixed) return askFixedQuestion(updatedState, fixed);
 
     const candidateQuestions = await generateCandidateQuestions(updatedState);

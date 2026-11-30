@@ -65,6 +65,11 @@ export const ExtractionResultSchema = z.object({
   // category를 신뢰할 수 없을 때 true. 이 경우 category는 비워 두고(짐작 금지)
   // 코드가 사용자에게 다시 말해 달라고 요청한다(막 추천 방지).
   itemUnclear: z.boolean().default(false),
+  // 장소를 말하긴 했는데 그 표현만으로는 "어느 동네인지" 알 수 없을 때 true
+  // ("우리 집 앞", "내 차 안", "회사 근처"). 장소 종류(kind)만으로 판단하면
+  // 같은 뜻도 때에 따라 street/private_place/other로 갈려 놓치는 경우가 생겨,
+  // 이 판단은 문맥을 읽을 수 있는 LLM에 맡긴다.
+  locationUnclear: z.boolean().default(false),
 });
 
 export type ExtractionResultLLM = z.infer<typeof ExtractionResultSchema>;

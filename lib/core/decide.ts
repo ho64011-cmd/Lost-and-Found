@@ -34,6 +34,16 @@ const VENUE_KINDS: PlaceKind[] = [
 /** 지역 정보가 없을 때 어떤 종류의 후속 질문이 필요한지. */
 export type LocationGap = "transit" | "venue";
 
+export interface LocationSignals {
+  /**
+   * LLM이 "장소를 말하긴 했는데 어느 동네인지는 알 수 없다"고 본 경우
+   * (ExtractionResult.locationUnclear). 장소 종류만으로는 "내 차 안"이
+   * private_place로 잡혀 질문을 건너뛰는 등 구멍이 생겨서, 문맥 판단은
+   * LLM 쪽 신호를 함께 본다.
+   */
+  llmSaysVague?: boolean;
+}
+
 /**
  * 장소는 말했지만 "어디인지"를 좁힐 단서가 전혀 없을 때, 어떤 후속 질문이
  * 필요한지 돌려준다. 단서가 충분하면 undefined.
@@ -45,13 +55,23 @@ export type LocationGap = "transit" | "venue";
  *
  * 대중교통이 하나라도 섞여 있으면 transit을 우선한다 - 경로 질문이 출발지와
  * 도착지를 한 번에 받아내 더 많은 단서를 주기 때문이다.
+ *
+ * 장소 종류(kind)만으로 판단하면 구멍이 남는다. 같은 뜻의 말도 LLM이 그때그때
+ * street/private_place/other로 다르게 분류하기 때문이다("내 차 안"이
+ * private_place로 잡히면 질문을 건너뛰었다). 그래서 종류로 못 걸러낸 경우에도
+ * LLM이 "어느 동네인지 알 수 없다"고 보면(signals.llmSaysVague) 묻는다.
  */
-export function locationDetailGap(state: CaseState): LocationGap | undefined {
+export function locationDetailGap(
+  state: CaseState,
+  signals: LocationSignals = {},
+): LocationGap | undefined {
   if (state.region) return undefined;
   if (state.places.some((p) => looksLikeSpecificLocation(p.label))) return undefined;
 
   if (state.places.some((p) => TRANSIT_KINDS.includes(p.kind))) return "transit";
   if (state.places.some((p) => VENUE_KINDS.includes(p.kind))) return "venue";
+  // 종류 목록에 없는 장소(집·차 등)라도 어디인지 모르면 물어야 한다.
+  if (signals.llmSaysVague && state.places.length > 0) return "venue";
   return undefined;
 }
 
@@ -65,11 +85,15 @@ export function locationDetailGap(state: CaseState): LocationGap | undefined {
  * 므로, 최상위 가설 확률 조건은 물건 분류를 최소 1개 이상 알고 있을 때만 적용한다.
  * (턴 수 초과/사용자의 명시적 요청은 이 조건과 무관하게 즉시 종료한다.)
  */
-export function shouldStopAsking(state: CaseState, userWantsSearchNow: boolean): boolean {
+export function shouldStopAsking(
+  state: CaseState,
+  userWantsSearchNow: boolean,
+  signals: LocationSignals = {},
+): boolean {
   if (userWantsSearchNow) return true;
   if (state.turn >= MAX_TURNS) return true;
   if (!hasMinimalItemInfo(state)) return false;
-  if (locationDetailGap(state)) return false;
+  if (locationDetailGap(state, signals)) return false;
   const top = state.places.reduce((max, p) => Math.max(max, p.weight), 0);
   if (top >= TOP_HYPOTHESIS_THRESHOLD) return true;
   return false;

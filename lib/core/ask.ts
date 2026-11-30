@@ -6,7 +6,7 @@
 // 빠뜨렸다. 그래서 평가에서는 에이전트가 지역을 끝까지 묻지 않았고, 정작
 // 측정하려던 "대화로 지역을 알아내는 능력"이 평가에서 빠져 있었다.
 import type { CaseState, PlaceKind } from "@/lib/types";
-import { hasMinimalItemInfo, locationDetailGap } from "@/lib/core/decide";
+import { hasMinimalItemInfo, locationDetailGap, type LocationSignals } from "@/lib/core/decide";
 import { isAlreadyAsked } from "@/lib/core/question";
 
 export interface FixedQuestion {
@@ -72,12 +72,15 @@ function asked(state: CaseState, q: FixedQuestion): boolean {
  * 개면 정보 이득이 계속 남아 장소 질문만 반복되고, 물건을 물을 기회가 영영
  * 오지 않기 때문이다.
  */
-export function nextFixedQuestion(state: CaseState): FixedQuestion | null {
+export function nextFixedQuestion(
+  state: CaseState,
+  signals: LocationSignals = {},
+): FixedQuestion | null {
   if (!hasMinimalItemInfo(state) && !asked(state, ITEM_FALLBACK_QUESTION)) {
     return ITEM_FALLBACK_QUESTION;
   }
 
-  const gap = locationDetailGap(state);
+  const gap = locationDetailGap(state, signals);
   if (!gap) return null;
 
   // 어느 문구로든 이미 물었다면 반복하지 않는다.
