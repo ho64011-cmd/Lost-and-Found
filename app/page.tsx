@@ -59,7 +59,7 @@ const GREETING: ChatMessage = {
   role: "assistant",
   text: "마지막으로 물건을 확인한 장소가 어디인가요?",
   reason:
-    "예: 오늘 강남역에서 2호선 지하철을 타고 신촌역에 도착해서 카페를 갔다가 독서실을 갔는데 지갑이 사라졌어.",
+    "예: 오늘 강남역에서 확인했어.",
 };
 
 type Phase = "collecting" | "loading" | "results";
