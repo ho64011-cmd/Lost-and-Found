@@ -4,6 +4,7 @@ import { z } from "zod";
 import { CaseStateSchema, ManualPlanSchema } from "@/lib/apiSchemas";
 import type { CaseState } from "@/lib/types";
 import { generateGuideScripts, LLMOutputError } from "@/lib/llm";
+import { allowsManualGuide } from "@/config/routing";
 
 const RequestSchema = z.object({
   state: CaseStateSchema,
@@ -24,10 +25,14 @@ export async function POST(req: NextRequest) {
   }
 
   const state = parsed.data.state as CaseState;
-  const manualPlaces = parsed.data.places.map((p) => ({
-    label: p.place.label,
-    guideTarget: p.guideTarget,
-  }));
+  // 본인 집·본인 차처럼 문의할 상대가 없는 곳은 안내를 만들지 않는다
+  // (자기 집에 전화하라는 안내가 나오던 문제). 판단은 config/routing.ts 단일 출처.
+  const manualPlaces = parsed.data.places
+    .filter((p) => allowsManualGuide(p.place.kind))
+    .map((p) => ({
+      label: p.place.label,
+      guideTarget: p.guideTarget,
+    }));
 
   try {
     const result = await generateGuideScripts(state, manualPlaces);

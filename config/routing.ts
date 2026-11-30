@@ -16,8 +16,12 @@ export interface RoutingRule {
   kinds: PlaceKind[];
   /** 이 kind에 대해 호출할 자동 검색 채널 (우선순위 순, 비어 있으면 자동 검색 없음). */
   autoChannels: SearchChannel[];
-  /** 직접 문의 안내 시 보여줄 대상 설명. */
-  manualGuideTarget: string;
+  /**
+   * 직접 문의 안내 시 보여줄 대상 설명. null이면 **문의할 상대가 없는 곳**이라
+   * 직접 문의 안내를 만들지 않는다(본인 집·본인 차 등). 분실물을 보관해 주는
+   * 제3자가 없으므로 전화 스크립트가 성립하지 않는다.
+   */
+  manualGuideTarget: string | null;
   /** true면 자동 검색이 주 경로, false면 직접 문의(F7)가 주 경로. */
   autoIsPrimary: boolean;
 }
@@ -36,13 +40,36 @@ export const ROUTING_RULES: RoutingRule[] = [
     autoIsPrimary: true,
   },
   {
-    kinds: ["cafe", "store", "restaurant", "private_place"],
+    kinds: ["cafe", "store", "restaurant"],
     // API에 없을 가능성이 높음. 경찰청 검색만 낮은 우선순위로 병행한다.
     autoChannels: ["police_found_item"], // TODO: verify with guide
     manualGuideTarget: "해당 매장",
     autoIsPrimary: false, // 직접 문의 안내(F7)가 주 경로
   },
+  {
+    // 본인 집·본인 차처럼 사적인 공간. 분실물을 보관해 주는 제3자가 없으므로
+    // "해당 매장에 문의하세요" 같은 안내가 성립하지 않는다(매장 규칙에 묶여
+    // 있던 탓에 실제로 자기 집에 전화하라는 안내가 나왔다).
+    // 자동 검색은 남겨 둔다 - 차 안이라고 기억했지만 실제로는 그 근처에
+    // 떨어뜨려 경찰에 접수되는 경우가 있어, 빈손으로 끝내지 않기 위함이다.
+    kinds: ["private_place"],
+    autoChannels: ["police_found_item"],
+    manualGuideTarget: null,
+    autoIsPrimary: false,
+  },
 ];
 
 /** 이 확률(가중치) 이상인 장소만 탐색 계획에 포함한다 (PRD §4 F5). */
 export const ROUTING_THRESHOLD = 0.1;
+
+/**
+ * 이 장소 종류에 대해 직접 문의 안내를 만들어도 되는지. 규칙표의
+ * manualGuideTarget이 단일 출처이므로 정책이 갈리지 않는다.
+ *
+ * planRouting이 이미 걸러내지만, /api/guide는 클라이언트가 보낸 목록을 받기
+ * 때문에 서버에서도 확인한다(배포 후 캐시된 구버전 클라이언트 대비).
+ */
+export function allowsManualGuide(kind: PlaceKind): boolean {
+  const rule = ROUTING_RULES.find((r) => r.kinds.includes(kind));
+  return Boolean(rule?.manualGuideTarget);
+}

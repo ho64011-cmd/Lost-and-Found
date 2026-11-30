@@ -48,7 +48,9 @@ export function planRouting(
     if (rule.autoChannels.length > 0) {
       auto.push({ place, channels: rule.autoChannels, isPrimary: rule.autoIsPrimary });
     }
-    if (!rule.autoIsPrimary) {
+    // manualGuideTarget이 null이면 문의할 상대가 없는 곳(본인 집·본인 차)이라
+    // 직접 문의 안내를 만들지 않는다.
+    if (!rule.autoIsPrimary && rule.manualGuideTarget) {
       manual.push({ place, guideTarget: rule.manualGuideTarget });
     }
   }
