@@ -4,41 +4,40 @@
     "title": "지갑 - 카페/지하철",
     "script": [
       "카페였던 것 같기도 하고 지하철이었던 것 같아요.",
-      "남색 맥세이프 카드지갑이었어요.",
+      "연두색 손지갑이었어요.",
       "지하철 6호선 타고 가다가 신당역에서 내렸어요. 지하철 타기 전엔 카페에 있었어요.",
       "그냥 찾아줘"
     ],
     "expectedItem": {
       "category": "지갑",
-      "color": "남보라",
-      "brand": "맥세이프"
+      "color": "라임그린"
     },
     "expectedPlaceLabels": [
       "신당역"
     ],
-    "targetSourceId": "F2026112500002053",
-    "verifiedAt": "2026-11-27",
+    "targetSourceId": "F2026113000001088",
+    "verifiedAt": "2026-12-02",
     "snapshot": {
-      "sourceId": "F2026112500002053",
+      "sourceId": "F2026113000001088",
       "channel": "police_found_item",
-      "name": "맥세이프 카드지갑",
+      "name": "손지갑",
       "category": "지갑 > 기타 지갑",
-      "color": "블루바이올렛(남보라)",
-      "foundDate": "2026-11-25",
-      "foundPlace": "신당지구대",
-      "storagePlace": "신당지구대",
-      "description": "맥세이프 카드지갑(블루바이올렛(남보라)색)을 습득하여 보관하고 있습니다.",
+      "color": "라임그린(어두운청록)",
+      "foundDate": "2026-11-30",
+      "foundPlace": "신당파출소",
+      "storagePlace": "신당파출소",
+      "description": "손지갑(라임그린(어두운청록)색)을 습득하여 보관하고 있습니다.",
       "raw": {
-        "atcId": "F2026112500002053",
+        "atcId": "F2026113000001088",
         "fdSn": "1",
         "prdtClNm": "지갑 > 기타 지갑",
-        "clrNm": "블루바이올렛(남보라)",
-        "fdPrdtNm": "맥세이프 카드지갑",
-        "fdSbjt": "맥세이프 카드지갑(블루바이올렛(남보라)색)을 습득하여 보관하고 있습니다.",
-        "fdFilePathImg": "https://minwon24.police.go.kr/images/sub/img02_no_img.gif",
-        "depPlace": "신당지구대",
-        "fdYmd": "2026-11-25",
-        "rnum": "1"
+        "clrNm": "라임그린(어두운청록)",
+        "fdPrdtNm": "손지갑",
+        "fdSbjt": "손지갑(라임그린(어두운청록)색)을 습득하여 보관하고 있습니다.",
+        "fdFilePathImg": "https://minwon24.police.go.kr/lost112/find/getOpenapiAttachFileImage/F2026113000001088/1/C2026113000518045/1.do",
+        "depPlace": "신당파출소",
+        "fdYmd": "2026-11-30",
+        "rnum": "3"
       }
     }
   },
