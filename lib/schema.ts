@@ -1,6 +1,7 @@
 // LLM 구조화 출력 검증 스키마 (zod v4). lib/llm.ts가 모든 LLM 응답을 이 스키마로
 // 검증한 뒤에만 사용한다. 검증 실패 시 1회 재시도 후 안전한 오류를 보인다 (§16 원칙 3).
 import { z } from "zod";
+import { INSTITUTION_TYPES } from "@/config/institutions";
 
 export const PLACE_KINDS = [
   "cafe",
@@ -130,3 +131,29 @@ export const GuideResultSchema = z.object({
 });
 
 export type GuideResultLLM = z.infer<typeof GuideResultSchema>;
+
+// F9: 기관별 문의 카드 (prompts/inquiry.md). 기관 유형 분류 + 문구 3종.
+// 연락처·운영시간은 여기에 없다 - 출처가 검증된 data/contacts.json과
+// config/institutions.ts에서만 오고, 코드가 화면에 붙인다.
+export const InquiryCardSchema = z.object({
+  /** 입력으로 준 장소 라벨 그대로. 코드가 이 값으로 Place와 다시 맞춘다. */
+  placeLabel: z.string(),
+  institutionType: z.enum(INSTITUTION_TYPES),
+  /** 분류 확신이 낮아 사용자 확인이 필요한지. true면 institutionType은 other다. */
+  needsConfirmation: z.boolean().default(false),
+  /** needsConfirmation일 때 사용자에게 던질 확인 질문 한 문장. */
+  confirmQuestion: z.string().default(""),
+  phoneScript: z.string(),
+  messageSubject: z.string(),
+  messageBody: z.string(),
+  followUpMessage: z.string(),
+  /** 이 사용자 상황에서 특히 도움이 될 준비 팁 한 문장. */
+  prepareNote: z.string().default(""),
+});
+
+export const InquiryCardsSchema = z.object({
+  cards: z.array(InquiryCardSchema),
+});
+
+export type InquiryCardLLM = z.infer<typeof InquiryCardSchema>;
+export type InquiryCardsLLM = z.infer<typeof InquiryCardsSchema>;

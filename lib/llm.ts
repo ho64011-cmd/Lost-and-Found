@@ -11,13 +11,16 @@ import {
   CandidateQuestionsSchema,
   ExtractionResultSchema,
   GuideResultSchema,
+  InquiryCardsSchema,
   RouteQuestionSchema,
   type AttrScoresLLM,
   type CandidateQuestionsLLM,
   type ExtractionResultLLM,
   type GuideResultLLM,
+  type InquiryCardsLLM,
   type RouteQuestionLLM,
 } from "@/lib/schema";
+import { INSTITUTION_TYPE_LABEL, type InstitutionType } from "@/config/institutions";
 
 // Haiku 5.5: 동급 Haiku 4.5 대비 토큰당 약 10배 저렴하고, 캐싱 최소 임계값도
 // 512토큰(Haiku 4.5는 4096토큰)이라 아래 프롬프트 캐싱이 실제로 적용된다.
@@ -268,5 +271,57 @@ export async function generateGuideScripts(
     toolName: "generate_guides",
     toolDescription: "장소별 전화/방문 문의 스크립트와 체크리스트를 생성한다. 입력에 없는 사실은 포함하지 않는다.",
     maxTokens: 2048,
+  });
+}
+
+export interface InquiryPlaceInput {
+  label: string;
+  kind: string;
+  /** PlaceKind에서 뽑은 기관 유형 1차 추정값. LLM이 진술을 보고 바꿀 수 있다. */
+  typeHint: InstitutionType;
+}
+
+/**
+ * F9: 장소별 문의 카드를 생성한다 (prompts/inquiry.md). 기관 유형을 분류하고
+ * 전화 스크립트·문자/이메일 초안·재문의 문구를 만든다.
+ *
+ * generateGuideScripts()를 대체한다. 기존 함수는 전화 스크립트 하나만 만들었고
+ * 기관 유형 구분·채널별 문구·재문의 문구가 없었다.
+ *
+ * 연락처와 운영시간은 여기서 받지 않는다 - 출처가 검증된 data/contacts.json과
+ * config/institutions.ts에서만 오고, 화면에서 코드가 붙인다. LLM이 번호를
+ * 지어내면 사용자가 엉뚱한 곳에 전화를 걸게 된다.
+ */
+export async function generateInquiryCards(
+  state: CaseState,
+  places: InquiryPlaceInput[],
+): Promise<InquiryCardsLLM> {
+  if (places.length === 0) return { cards: [] };
+
+  const placesDesc = places
+    .map(
+      (p) =>
+        `- 라벨="${p.label}" / 장소종류=${p.kind} / 기관유형 1차추정=${p.typeHint}(${INSTITUTION_TYPE_LABEL[p.typeHint]})`,
+    )
+    .join("\n");
+  const lostDateDesc = state.lostDate
+    ? `${state.lostDate.from ?? "?"} ~ ${state.lostDate.to ?? "?"}${state.lostDate.fuzzy ? " (불확실)" : ""}`
+    : "(사용자가 시간을 말하지 않음)";
+  const routeDesc =
+    state.route.length > 0
+      ? state.route.map((id) => state.places.find((p) => p.id === id)?.label ?? id).join(" → ")
+      : "(이동 순서가 파악되지 않음)";
+
+  return callStructured({
+    system: getPrompt("inquiry.md"),
+    userMessage: `사용자가 설명한 물건:\n${describeItemForPrompt(state.item)}\n\n분실 추정 시간: ${lostDateDesc}\n\n그날의 이동 경로: ${routeDesc}\n\n문의 카드를 만들 장소 (${places.length}곳, 각각 하나씩):\n${placesDesc}`,
+    schema: InquiryCardsSchema,
+    toolName: "generate_inquiry_cards",
+    toolDescription:
+      "장소별로 문의 대상 기관 유형을 분류하고 전화 스크립트·문자/이메일 초안·재문의 문구를 생성한다. 전화번호·URL·구체적 운영시간은 포함하지 않는다.",
+    // 카드 1건당 스크립트+문자본문+재문의 문구로 대략 700토큰. 고정값으로 두면
+    // 장소가 많을 때 출력이 잘려 스키마 검증이 실패한다(scoreCandidateAttributes
+    // 에서 실제로 겪은 문제 - lib/llm.ts의 maxTokens 주석 참고).
+    maxTokens: Math.min(8192, 1024 + places.length * 700),
   });
 }
