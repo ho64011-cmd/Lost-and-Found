@@ -94,6 +94,36 @@ export function buildConfirmationEmail(confirmUrl: string): Omit<EmailMessage, "
   };
 }
 
+export interface FollowUpSummary {
+  placeLabel: string;
+  /** "지하철·철도" 같은 사람이 읽는 라벨. */
+  institutionLabel: string;
+}
+
+/**
+ * F9 재문의 안내 메일. "며칠 전 문의한 곳에 다시 물어볼 때가 됐다"고 알린다.
+ *
+ * 재문의 문구 본문은 담지 않는다. 그 문구는 사용자 진술에서 파생된 내용이라
+ * 서버에 저장하지 않기로 했고(F11), 메일에는 어느 기관 차례인지와 서비스
+ * 링크만 있으면 충분하다 - 문구는 화면의 문의 카드가 보여준다.
+ */
+export function buildFollowUpEmail(
+  items: FollowUpSummary[],
+  serviceUrl: string,
+  unsubscribeUrl: string,
+): Omit<EmailMessage, "to"> {
+  const lines = items.map((i) => `- ${i.placeLabel} (${i.institutionLabel})`);
+  const text = `며칠 전 문의하신 곳에 다시 한번 확인해 보실 때가 됐어요.\n\n${lines.join("\n")}\n\n습득물은 접수와 등록 사이에 며칠 걸리는 경우가 많아, 처음 문의 때 없다고 했어도 지금은 들어와 있을 수 있어요.\n\n재문의용 문구는 아래에서 확인하실 수 있어요: ${serviceUrl}\n\n알림을 그만 받고 싶으시면: ${unsubscribeUrl}`;
+  const htmlList = items
+    .map((i) => `<li>${i.placeLabel} <small>(${i.institutionLabel})</small></li>`)
+    .join("");
+  return {
+    subject: `${BRAND_SUBJECT_PREFIX} 다시 문의해 보실 때가 됐어요 (${items.length}곳)`,
+    text,
+    html: `<p>며칠 전 문의하신 곳에 다시 한번 확인해 보실 때가 됐어요.</p><ul>${htmlList}</ul><p>습득물은 접수와 등록 사이에 며칠 걸리는 경우가 많아, 처음 문의 때 없다고 했어도 지금은 들어와 있을 수 있어요.</p><p><a href="${serviceUrl}">재문의용 문구 확인하기</a></p><p><small><a href="${unsubscribeUrl}">알림 수신거부</a></small></p>`,
+  };
+}
+
 export interface CandidateSummary {
   name: string;
   foundDate?: string;

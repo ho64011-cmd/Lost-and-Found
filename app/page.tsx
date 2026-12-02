@@ -1,13 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { CaseState, Place } from "@/lib/types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { CaseState, InquiryStatus, Place } from "@/lib/types";
 // 채널 상태 정의는 어댑터 쪽 단일 출처를 쓴다 (여기서 따로 선언하면
 // "skipped" 같은 값이 추가될 때 조용히 어긋난다).
 import { buildSearchQuery, type ChannelStatus, type SearchQuery } from "@/lib/sources/types";
 import { ChatPanel, type ChatMessage } from "@/components/ChatPanel";
 import { Timeline } from "@/components/Timeline";
-import { ResultsScreen, type CandidateView, type GuideScriptView } from "@/components/ResultsScreen";
+import { ResultsScreen, type CandidateView } from "@/components/ResultsScreen";
+import type { InquiryCardView } from "@/components/InquiryCard";
+import { FollowUpToggle } from "@/components/FollowUpToggle";
+import { applyInquiryStatuses } from "@/lib/core/inquiry";
+import { loadInquiryStatuses, saveInquiryStatuses, clearInquiryStatuses } from "@/lib/inquiryStatus";
 import { Logo } from "@/components/Logo";
 import { BRAND_NAME } from "@/config/brand";
 
@@ -40,8 +44,8 @@ interface SearchApiResponse {
   error?: string;
 }
 
-interface GuideApiResponse {
-  scripts: GuideScriptView[];
+interface InquiryApiResponse {
+  cards: InquiryCardView[];
   error?: string;
 }
 
@@ -78,9 +82,37 @@ export default function Home() {
   const [watchQuery, setWatchQuery] = useState<SearchQuery>({});
   const [candidates, setCandidates] = useState<CandidateView[]>([]);
   const [channelStatus, setChannelStatus] = useState<Record<string, ChannelStatus>>({});
-  const [guideScripts, setGuideScripts] = useState<GuideScriptView[]>([]);
+  const [inquiryCards, setInquiryCards] = useState<InquiryCardView[]>([]);
   const [autoError, setAutoError] = useState<string | null>(null);
   const [manualError, setManualError] = useState<string | null>(null);
+
+  // F9 문의 상태. 서버에 저장하지 않고 localStorage에만 둔다(F11).
+  const [inquiryStatuses, setInquiryStatuses] = useState<Record<string, InquiryStatus>>({});
+  // 상태 변경 전의 원본 확률. 매번 여기서 다시 계산해야 "없음"을 취소했을 때
+  // 확률이 원래대로 돌아온다(누적 적용이면 되돌릴 수 없다).
+  const [basePlaces, setBasePlaces] = useState<Place[]>([]);
+  // 알림 구독 id. 재문의 안내 예약이 이 구독에 묶인다(이메일 옵트인·14일 TTL 공유).
+  const [subscriptionId, setSubscriptionId] = useState<string | null>(null);
+
+  /** 문의 결과를 반영한 장소 가설. 카드 정렬·확률 표시·알림 조건에 모두 쓴다. */
+  const places = useMemo(
+    () => applyInquiryStatuses(basePlaces, inquiryStatuses),
+    [basePlaces, inquiryStatuses],
+  );
+
+  function handleInquiryStatusChange(placeId: string, status: InquiryStatus) {
+    setInquiryStatuses((prev) => {
+      // 같은 버튼을 다시 누르면 미문의로 되돌린다(잘못 누른 것을 취소).
+      const next = { ...prev };
+      if (prev[placeId] === status) {
+        delete next[placeId];
+      } else {
+        next[placeId] = status;
+      }
+      saveInquiryStatuses(next);
+      return next;
+    });
+  }
 
   useEffect(() => {
     fetch("/api/demo/scenarios")
@@ -150,11 +182,15 @@ export default function Home() {
     setChatError(null);
     setCandidates([]);
     setChannelStatus({});
-    setGuideScripts([]);
+    setInquiryCards([]);
     setAutoError(null);
     setManualError(null);
     setManualPlaceCount(0);
     setWatchQuery({});
+    setBasePlaces([]);
+    setInquiryStatuses({});
+    setSubscriptionId(null);
+    clearInquiryStatuses();
   }
 
   async function handleRunScenario(scenario: DemoScenario) {
@@ -174,6 +210,11 @@ export default function Home() {
   async function startPlanning(state: CaseState) {
     setPhase("loading");
     setWatchQuery(buildSearchQuery(state));
+    // 문의 상태 반영의 기준이 되는 원본 확률.
+    setBasePlaces(state.places);
+    // 저장된 문의 상태를 결과 화면에 들어오는 이 시점에 읽는다. 마운트 효과로
+    // 읽으면 서버 렌더와 어긋나고, 수집 단계에서는 쓰지도 않는 값이다.
+    setInquiryStatuses(loadInquiryStatuses());
 
     let plan: PlanApiResponse["plan"] | null = null;
     try {
@@ -197,8 +238,6 @@ export default function Home() {
       return;
     }
 
-    setManualPlaceCount(plan.manual.length);
-
     try {
       const searchRes = await fetch("/api/search", {
         method: "POST",
@@ -216,22 +255,25 @@ export default function Home() {
       setAutoError("자동 탐색 중 네트워크 오류가 발생했어요.");
     }
 
-    if (plan.manual.length > 0) {
-      try {
-        const guideRes = await fetch("/api/guide", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ state, places: plan.manual }),
-        });
-        const guideData = (await guideRes.json()) as GuideApiResponse;
-        if (!guideRes.ok) {
-          setManualError(guideData.error ?? "문의 안내를 만들지 못했어요.");
-        } else {
-          setGuideScripts(guideData.scripts);
-        }
-      } catch {
-        setManualError("문의 안내 생성 중 네트워크 오류가 발생했어요.");
+    // 문의 카드는 plan.manual이 아니라 장소 가설 전체를 대상으로 만든다.
+    // 지하철·버스는 planRouting이 "자동 조회가 주 경로"로 분류하지만, 습득물이
+    // 역·운수회사에 며칠 머물다 경찰로 넘어가는 경우가 많아 오히려 먼저 전화해야
+    // 하는 곳이다. 대상 선정은 서버(/api/inquiry)가 한다.
+    try {
+      const inquiryRes = await fetch("/api/inquiry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ state }),
+      });
+      const inquiryData = (await inquiryRes.json()) as InquiryApiResponse;
+      if (!inquiryRes.ok) {
+        setManualError(inquiryData.error ?? "문의 안내를 만들지 못했어요.");
+      } else {
+        setInquiryCards(inquiryData.cards);
+        setManualPlaceCount(inquiryData.cards.length);
       }
+    } catch {
+      setManualError("문의 안내 생성 중 네트워크 오류가 발생했어요.");
     }
 
     setPhase("results");
@@ -345,7 +387,21 @@ export default function Home() {
               candidates={candidates}
               channelStatus={channelStatus}
               manualPlaceCount={manualPlaceCount}
-              guideScripts={guideScripts}
+              inquiryCards={inquiryCards}
+              places={places}
+              inquiryStatuses={inquiryStatuses}
+              onInquiryStatusChange={handleInquiryStatusChange}
+              renderFollowUp={(card, status) =>
+                // 문의했지만 결과를 아직 모르는 상태에만 재문의 안내를 권한다.
+                status === "contacted" || status === "awaiting_reply" ? (
+                  <FollowUpToggle
+                    subscriptionId={subscriptionId}
+                    placeLabel={card.placeLabel}
+                    institutionType={card.institutionType}
+                  />
+                ) : null
+              }
+              onSubscribed={setSubscriptionId}
               autoError={autoError}
               manualError={manualError}
               watchQuery={watchQuery}

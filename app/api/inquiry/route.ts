@@ -7,8 +7,8 @@
 // 곳에 전화를 걸게 된다).
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { CaseStateSchema, ManualPlanSchema } from "@/lib/apiSchemas";
-import type { CaseState } from "@/lib/types";
+import { CaseStateSchema } from "@/lib/apiSchemas";
+import type { CaseState, Place } from "@/lib/types";
 import { generateInquiryCards, LLMOutputError, type InquiryPlaceInput } from "@/lib/llm";
 import {
   INSTITUTION_PROFILES,
@@ -16,7 +16,7 @@ import {
   institutionTypeFromKind,
   type InstitutionType,
 } from "@/config/institutions";
-import { allowsManualGuide } from "@/config/routing";
+import { ROUTING_THRESHOLD, allowsManualGuide } from "@/config/routing";
 import { CONTACT_FALLBACK_NOTE, findContact, hasDisplayableContact } from "@/lib/contacts";
 import { checkRateLimit, clientIp, describeRetryAfter } from "@/lib/rateLimit";
 
@@ -24,10 +24,33 @@ import { checkRateLimit, clientIp, describeRetryAfter } from "@/lib/rateLimit";
 // 호출되는 것이 정상이므로, 10분에 20회면 정상 사용자를 막지 않는다.
 const INQUIRY_PER_IP = { limit: 20, windowSeconds: 10 * 60 };
 
-const RequestSchema = z.object({
-  state: CaseStateSchema,
-  places: z.array(ManualPlanSchema),
-});
+/**
+ * 한 번에 만들 카드 수 상한. 장소가 많으면 LLM 출력이 길어져 잘릴 위험이 있고,
+ * 사용자도 확률 낮은 곳까지 다 전화하지는 않는다. 확률 높은 순으로 자른다.
+ */
+const MAX_CARDS = 6;
+
+const RequestSchema = z.object({ state: CaseStateSchema });
+
+/**
+ * 카드를 만들 장소를 고른다.
+ *
+ * plan.manual이 아니라 state.places 전체에서 고르는 것이 중요하다. planRouting은
+ * 지하철·버스를 "자동 조회가 주 경로"(autoIsPrimary)로 분류해 manual에 넣지
+ * 않는데, 그렇다고 그곳에 문의할 필요가 없는 것은 아니다. 오히려 습득물은 역
+ * 고객센터·운수회사에 며칠 보관됐다가 경찰로 넘어가는 경우가 많아, 경찰청
+ * 조회에서 안 나올 때 가장 먼저 전화해야 하는 곳이다(ResultsScreen의
+ * NoResultsGuide도 같은 안내를 한다). 경찰청 조회는 그곳에 문의하는 일의
+ * 대체물이 아니다.
+ *
+ * 제외 대상은 본인 집·본인 차뿐이다 - 분실물을 보관해 주는 제3자가 없다.
+ */
+function pickInquiryTargets(places: Place[]): Place[] {
+  return [...places]
+    .filter((p) => p.weight >= ROUTING_THRESHOLD && allowsManualGuide(p.kind))
+    .sort((a, b) => b.weight - a.weight)
+    .slice(0, MAX_CARDS);
+}
 
 /** 화면에 그대로 쓰이는 카드. LLM 출력 + 검증된 사실을 합친 결과다. */
 export interface InquiryCardResponse {
@@ -86,37 +109,34 @@ export async function POST(req: NextRequest) {
 
   const state = parsed.data.state as CaseState;
 
-  // 본인 집·본인 차는 문의할 상대가 없어 카드를 만들지 않는다
-  // (config/routing.ts의 manualGuideTarget=null과 같은 판단).
-  const targets = parsed.data.places.filter((p) => allowsManualGuide(p.place.kind));
+  const targets = pickInquiryTargets(state.places);
   if (targets.length === 0) {
     return NextResponse.json({ cards: [] });
   }
 
   const llmInput: InquiryPlaceInput[] = targets.map((p) => ({
-    label: p.place.label,
-    kind: p.place.kind,
-    typeHint: institutionTypeFromKind(p.place.kind),
+    label: p.label,
+    kind: p.kind,
+    typeHint: institutionTypeFromKind(p.kind),
   }));
 
   try {
     const generated = await generateInquiryCards(state, llmInput);
 
-    const cards: InquiryCardResponse[] = targets.map((target) => {
-      const label = target.place.label;
+    const cards: InquiryCardResponse[] = targets.map((target, index) => {
+      const label = target.label;
       // LLM이 라벨을 그대로 쓰도록 지시했지만, 어긋나도 순서로 맞출 수 있게
       // 라벨 일치를 먼저 시도하고 없으면 인덱스로 돌아간다.
       const card =
-        generated.cards.find((c) => c.placeLabel === label) ??
-        generated.cards[targets.indexOf(target)];
+        generated.cards.find((c) => c.placeLabel === label) ?? generated.cards[index];
 
-      const type: InstitutionType = card?.institutionType ?? institutionTypeFromKind(target.place.kind);
+      const type: InstitutionType = card?.institutionType ?? institutionTypeFromKind(target.kind);
       const profile = INSTITUTION_PROFILES[type];
       // 사용자 진술 맥락(경로에 등장한 라벨들)까지 넣어 "2호선" 같은 토큰을 잡는다.
       const contact = findContact(type, label, state.places.map((p) => p.label).join(" "));
 
       return {
-        placeId: target.place.id,
+        placeId: target.id,
         placeLabel: label,
         institutionType: type,
         institutionLabel: INSTITUTION_TYPE_LABEL[type],
