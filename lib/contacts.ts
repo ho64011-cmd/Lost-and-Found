@@ -17,9 +17,16 @@ const ContactSchema = z.object({
   /** 장소 라벨·사용자 진술에 이 중 하나가 들어 있으면 이 기관으로 본다. */
   match: z.array(z.string().min(1)).default([]),
   phone: z.string().optional(),
+  /** 보조 번호. 기관이 대표번호를 둘 이상 안내하는 경우가 있다. */
+  altPhone: z.string().optional(),
   url: z.string().optional(),
   hours: z.string().optional(),
-  /** 이 연락처를 확인한 공식 출처. 없는 항목은 신뢰하지 않는다. */
+  /** 문의 전에 알아두면 좋은 그 기관만의 안내 (예: ARS 단계). */
+  tip: z.string().optional(),
+  /**
+   * 이 연락처의 출처. URL이면 화면에서 링크로 보여주고, 아니면 설명 문구로
+   * 그대로 보여준다("사용자 제공" 등). 출처가 없는 항목은 신뢰하지 않는다.
+   */
   source: z.string().min(1),
   /** 확인 일자 (YYYY-MM-DD). 오래된 정보임을 화면에 밝히기 위해 쓴다. */
   verifiedAt: z.string().min(1),

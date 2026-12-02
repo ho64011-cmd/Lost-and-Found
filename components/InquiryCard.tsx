@@ -28,9 +28,11 @@ export interface InquiryCardView {
   contact?: {
     name: string;
     phone?: string;
+    altPhone?: string;
     url?: string;
     source: string;
     verifiedAt: string;
+    tip?: string;
   };
   contactNote?: string;
 }
@@ -178,20 +180,54 @@ export function InquiryCard({
                 </a>
               </p>
             )}
+            {card.contact.altPhone && (
+              <p className="mt-0.5 text-xs text-gray-500">
+                또는{" "}
+                <a
+                  href={`tel:${card.contact.altPhone.replace(/[^0-9+]/g, "")}`}
+                  className="text-violet-600 underline underline-offset-2"
+                >
+                  {card.contact.altPhone}
+                </a>
+              </p>
+            )}
             {card.contact.url && (
               <p className="mt-1">
                 <a
                   href={card.contact.url}
                   target="_blank"
                   rel="noreferrer noopener"
-                  className="break-all text-violet-600 underline underline-offset-2"
+                  className="break-all text-xs text-violet-600 underline underline-offset-2"
                 >
-                  {card.contact.url}
+                  공식 유실물 안내 페이지
                 </a>
               </p>
             )}
+            {card.contact.tip && (
+              <p className="mt-1.5 text-xs text-gray-600">{card.contact.tip}</p>
+            )}
+            {/* 출처를 솔직하게 보여준다. URL이면 링크, 아니면 문구 그대로
+                ("사용자 제공" 등). 공식 페이지에서 확인하지 않은 번호를
+                "출처 확인"이라고 적으면 신뢰도를 과장하게 된다. */}
             <p className="mt-1.5 text-[11px] text-gray-400">
-              출처 확인 {card.contact.verifiedAt} · 바뀌었을 수 있으니 통화 전 확인해 주세요
+              {card.contact.source.startsWith("http") ? (
+                <>
+                  <a
+                    href={card.contact.source}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="underline underline-offset-2 hover:text-violet-500"
+                  >
+                    출처
+                  </a>{" "}
+                  · {card.contact.verifiedAt} 확인
+                </>
+              ) : (
+                <>
+                  출처: {card.contact.source} · {card.contact.verifiedAt} 확인
+                </>
+              )}{" "}
+              · 바뀌었을 수 있으니 통화 전 확인해 주세요
             </p>
           </>
         ) : (

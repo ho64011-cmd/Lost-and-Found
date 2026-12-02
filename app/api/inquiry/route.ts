@@ -74,9 +74,12 @@ export interface InquiryCardResponse {
   contact?: {
     name: string;
     phone?: string;
+    altPhone?: string;
     url?: string;
     source: string;
     verifiedAt: string;
+    /** 그 기관만의 문의 요령 (예: ARS 단계). */
+    tip?: string;
   };
   /** 연락처가 없을 때 보여줄 대체 안내. */
   contactNote?: string;
@@ -132,8 +135,14 @@ export async function POST(req: NextRequest) {
 
       const type: InstitutionType = card?.institutionType ?? institutionTypeFromKind(target.kind);
       const profile = INSTITUTION_PROFILES[type];
-      // 사용자 진술 맥락(경로에 등장한 라벨들)까지 넣어 "2호선" 같은 토큰을 잡는다.
-      const contact = findContact(type, label, state.places.map((p) => p.label).join(" "));
+      // 맥락에 다른 장소 라벨과 지역을 함께 넣는다. 라벨만 보면 "6호선 신당역"은
+      // "6호선" 토큰에 걸리지만, 택시·버스처럼 지역으로만 기관이 갈리는 경우
+      // ("서울" -> 다산콜) region이 없으면 매칭이 안 된다.
+      const contact = findContact(
+        type,
+        label,
+        [...state.places.map((p) => p.label), state.region ?? ""].join(" "),
+      );
 
       return {
         placeId: target.id,
@@ -156,9 +165,11 @@ export async function POST(req: NextRequest) {
               contact: {
                 name: contact.name,
                 phone: contact.phone,
+                altPhone: contact.altPhone,
                 url: contact.url,
                 source: contact.source,
                 verifiedAt: contact.verifiedAt,
+                tip: contact.tip,
               },
             }
           : { contactNote: CONTACT_FALLBACK_NOTE }),
