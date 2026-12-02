@@ -97,6 +97,34 @@ export interface CandidateQuestion {
   answerOptions: AnswerOption[];
 }
 
+// F9: 기관별 문의 에이전트. 유형·채널 정의는 config/institutions.ts에 있다.
+
+/**
+ * 문의 진행 상태. 사용자가 직접 바꾸고, 변경되면 그 장소의 가설 확률에
+ * 반영된다(lib/core/inquiry.ts). 서버에 저장하지 않고 localStorage에만 둔다.
+ */
+export const INQUIRY_STATUSES = [
+  "not_contacted",
+  "contacted",
+  "not_found",
+  "awaiting_reply",
+  "found",
+] as const;
+
+export type InquiryStatus = (typeof INQUIRY_STATUSES)[number];
+
+/** 기관 유형별로 생성된 문의 문구 3종. 발송은 사용자가 직접 한다. */
+export interface InquiryDrafts {
+  /** 전화 통화용 스크립트 (인사 → 상황 → 특징 → 요청 → 연락처 → 확인할 것). */
+  phoneScript: string;
+  /** 문자/이메일 제목. */
+  messageSubject: string;
+  /** 문자/이메일 본문. */
+  messageBody: string;
+  /** N일 뒤 다시 문의할 때 쓸 문구. */
+  followUpMessage: string;
+}
+
 export interface LostItemRecord {
   // 필드명은 API 명세 확인 후 확정 (§6.1)
   sourceId: string;
